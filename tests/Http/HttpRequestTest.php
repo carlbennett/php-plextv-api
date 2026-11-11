@@ -379,4 +379,56 @@ class HttpRequestTest extends TestCase
         $this->assertSame(204, $reply['reply_http_code']);
         $this->assertSame('https://plex.invalid/', $transport->lastRequest()['url']);
     }
+
+    /**
+     * @return array<string, array{string, ?int}>
+     */
+    public static function retryAfterProvider(): array
+    {
+        return [
+            'seconds' => ['?after=120', 120],
+            'zero' => ['?after=0', 0],
+            'past HTTP date' => ['?after=' . \rawurlencode('Wed, 21 Oct 2015 07:28:00 GMT'), 0],
+            'garbage' => ['?after=soon', null],
+            'negative' => ['?after=-5', null],
+            'absent' => ['', null],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('retryAfterProvider')]
+    public function testRetryAfterHeaderIsParsed(string $query, ?int $expected): void
+    {
+        $reply = HttpRequest::execute(HttpRequest::METHOD_GET, self::$server->url('/rate-limited' . $query));
+        $this->assertSame(429, $reply['reply_http_code']);
+        $this->assertSame($expected, $reply['retry_after']);
+    }
+
+    public function testRetryAfterOfARedirectIsDropped(): void
+    {
+        $reply = HttpRequest::execute(HttpRequest::METHOD_GET, self::$server->url('/redirect-rate-limited'));
+        $this->assertSame(200, $reply['reply_http_code']);
+        $this->assertNull($reply['retry_after']);
+    }
+
+    public function testRateLimitedReplyBecomesRateLimitedException(): void
+    {
+        \CarlBennett\PlexTvAPI\Config::$client_id = 'test-client-id';
+        \CarlBennett\PlexTvAPI\Config::$base_url = self::$server->base_url;
+
+        try
+        {
+            \CarlBennett\PlexTvAPI\Internal\PlexRequest::json('GET', '/rate-limited', 'secret-token-XYZ', ['after' => 30]);
+            $this->fail('expected an exception');
+        }
+        catch (\CarlBennett\PlexTvAPI\Exceptions\RateLimitedException $e)
+        {
+            $this->assertSame(30, $e->getRetryAfter());
+            $this->assertSame('GET /rate-limited: unexpected HTTP response code: 429', $e->getMessage());
+        }
+        finally
+        {
+            \CarlBennett\PlexTvAPI\Config::$client_id = null;
+            \CarlBennett\PlexTvAPI\Config::$base_url = 'https://plex.tv';
+        }
+    }
 }

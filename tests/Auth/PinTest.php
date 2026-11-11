@@ -214,4 +214,68 @@ class PinTest extends ApiTestCase
         $this->expectException(PlexTvAPIException::class);
         Auth::getInteractiveAuthUrl(new Pin(['id' => 1, 'code' => 'abc']), 'https://example.com/plex/auth');
     }
+
+    public function testExpiresAtAcceptsUnixTime(): void
+    {
+        $pin = new Pin(['id' => 1, 'code' => 'abc', 'expiresAt' => 1700000000]);
+        $this->assertSame('2023-11-14T22:13:20+00:00', $pin->getExpiresAt()?->format(\DATE_ATOM));
+        $this->assertSame('2023-11-14T22:13:20+00:00', $pin->jsonSerialize()['expiresAt']);
+    }
+
+    public function testExpiresAtWinsOverCreatedAtPlusExpiresIn(): void
+    {
+        $pin = new Pin(['id' => 1, 'code' => 'abc', 'createdAt' => '2026-11-11T12:00:00Z', 'expiresIn' => 60, 'expiresAt' => '2026-11-11T12:30:00Z']);
+        $this->assertSame('2026-11-11T12:30:00+00:00', $pin->getExpiresAt()?->format(\DATE_ATOM));
+        $this->assertSame(60, $pin->getExpiresIn());
+        $this->assertFalse($pin->isExpired(self::at('2026-11-11T12:01:00Z')));
+    }
+
+    public function testExpiresInAloneIsNotAnExpiry(): void
+    {
+        // without createdAt there is no reference point, so the PIN is not treated as expired
+        $pin = new Pin(['id' => 1, 'code' => 'abc', 'expiresIn' => 0]);
+        $this->assertNull($pin->getExpiresAt());
+        $this->assertFalse($pin->isExpired(self::at('2100-01-01T00:00:00Z')));
+    }
+
+    public function testIsExpiredComparesInstantsAcrossTimeZones(): void
+    {
+        $pin = new Pin(['id' => 1, 'code' => 'abc', 'expiresAt' => '2026-11-11T12:30:00Z']);
+        $this->assertFalse($pin->isExpired(new \DateTimeImmutable('2026-11-11T07:29:59-05:00')));
+        $this->assertTrue($pin->isExpired(new \DateTimeImmutable('2026-11-11T07:30:00-05:00')));
+        $this->assertTrue($pin->isExpired(new \DateTimeImmutable('2026-11-11T14:30:00+02:00')));
+    }
+
+    public function testIsExpiredDefaultsToTheCurrentTime(): void
+    {
+        $this->assertTrue((new Pin(['id' => 1, 'code' => 'abc', 'expiresAt' => '2000-01-01T00:00:00Z']))->isExpired());
+        $this->assertFalse((new Pin(['id' => 1, 'code' => 'abc', 'expiresAt' => '2999-01-01T00:00:00Z']))->isExpired());
+    }
+
+    public function testCheckRefusesAnExpiredPinWithTheDefaultClock(): void
+    {
+        $pin = new Pin(['id' => 1, 'code' => 'abc', 'expiresAt' => '2000-01-01T00:00:00Z']);
+
+        try
+        {
+            $pin->check();
+            $this->fail('expected an exception');
+        }
+        catch (PlexTvAPIException)
+        {
+            $this->assertSame([], $this->transport->requests);
+        }
+    }
+
+    public function testMinimalPinHasSafeDefaults(): void
+    {
+        $pin = new Pin(['id' => 1, 'code' => 'abc']);
+        $this->assertFalse($pin->isAuthorized());
+        $this->assertNull($pin->getAuthToken());
+        $this->assertFalse($pin->isTrusted());
+        $this->assertFalse($pin->isNewRegistration());
+        $this->assertNull($pin->getQr());
+        $this->assertNull($pin->getLocation());
+        $this->assertSame('', $pin->getClientIdentifier());
+    }
 }

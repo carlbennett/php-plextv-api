@@ -275,4 +275,104 @@ class ResourceTest extends ApiTestCase
         $this->assertNull($resource->getBestConnection());
         $this->assertSame('http://plain', $resource->getBestConnection(allowInsecure: true)?->getUri());
     }
+
+    /**
+     * @return array<string, array{bool, list<string>}>
+     */
+    public static function fullOrderingProvider(): array
+    {
+        return [
+            'remote preferred' => [false, ['https://remote', 'https://remote-v6', 'http://remote-plain', 'https://local', 'https://local-v6', 'http://local-plain', 'https://relay']],
+            'local preferred' => [true, ['https://local', 'https://local-v6', 'http://local-plain', 'https://remote', 'https://remote-v6', 'http://remote-plain', 'https://relay']],
+        ];
+    }
+
+    /**
+     * All five ordering rules applied at once: relay last, then locality, then https, then IPv4, then listed order.
+     *
+     * @param list<string> $expected
+     */
+    #[DataProvider('fullOrderingProvider')]
+    public function testAllOrderingRulesTogether(bool $publicAddressMatches, array $expected): void
+    {
+        $resource = self::resource([
+            ['http://remote-plain'],
+            ['https://relay', false, true],
+            ['https://local-v6', true, false, true],
+            ['https://remote-v6', false, false, true],
+            ['http://local-plain', true],
+            ['https://local', true],
+            ['https://remote'],
+        ], ['publicAddressMatches' => $publicAddressMatches]);
+
+        $this->assertSame($expected, \array_map(fn (Connection $c): string => $c->getUri(), $resource->getConnectionsByPreference(allowInsecure: true)));
+
+        $secure = \array_values(\array_filter($expected, fn (string $uri): bool => \str_starts_with($uri, 'https:')));
+        $this->assertSame($secure, \array_map(fn (Connection $c): string => $c->getUri(), $resource->getConnectionsByPreference()));
+        $this->assertSame($expected[0], $resource->getBestConnection()?->getUri());
+
+        // the order is stable across calls
+        $this->assertEquals($resource->getConnectionsByPreference(), $resource->getConnectionsByPreference());
+    }
+
+    public function testOnlyRelayLeftWhenRelayIsTheOnlySecureConnection(): void
+    {
+        $resource = self::resource([['http://plain', true], ['https://relay', false, true]]);
+        $this->assertSame('https://relay', $resource->getBestConnection()?->getUri());
+        $this->assertNull($resource->getBestConnection(allowRelay: false));
+        $this->assertSame('http://plain', $resource->getBestConnection(allowInsecure: true, allowRelay: false)?->getUri());
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, ?string}> Fields to change in a valid connection, and the
+     *     URI kept, or null if the connection must be left out.
+     */
+    public static function connectionProvider(): array
+    {
+        return [
+            'valid' => [[], 'https://h.example:32400'],
+            'upper-case URI scheme' => [['uri' => 'HTTPS://h.example:32400'], 'HTTPS://h.example:32400'],
+            'upper-case protocol' => [['protocol' => 'HTTPS'], 'https://h.example:32400'],
+            'IPv6 literal' => [['uri' => 'https://[2001:db8::1]:32400'], 'https://[2001:db8::1]:32400'],
+            'port as a numeric string' => [['port' => '32400'], 'https://h.example:32400'],
+            'lowest port' => [['port' => 1], 'https://h.example:32400'],
+            'highest port' => [['port' => 65535], 'https://h.example:32400'],
+            'port zero' => [['port' => 0], null],
+            'port too high' => [['port' => 65536], null],
+            'protocol disagrees with scheme' => [['protocol' => 'http'], null],
+            'user info' => [['uri' => 'https://user@h.example:32400'], null],
+            'user and password' => [['uri' => 'https://user:pass@h.example:32400'], null],
+            'javascript' => [['uri' => 'javascript://h.example/%0aalert(1)'], null],
+            'file' => [['uri' => 'file:///etc/passwd', 'protocol' => 'file'], null],
+            'no host' => [['uri' => 'https:///x'], null],
+            'space' => [['uri' => 'https://h.example/ x'], null],
+            'newline' => [['uri' => "https://h.example\n"], null],
+            'empty address' => [['address' => ''], null],
+            'missing uri' => [['uri' => null], null],
+            'non-boolean local' => [['local' => 'yes'], null],
+            'non-boolean relay' => [['relay' => 2], null],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $changes
+     */
+    #[DataProvider('connectionProvider')]
+    public function testConnectionValidation(array $changes, ?string $expected): void
+    {
+        $connection = \array_filter($changes + [
+            'protocol' => 'https',
+            'address' => 'h.example',
+            'port' => 32400,
+            'uri' => 'https://h.example:32400',
+            'local' => false,
+            'relay' => false,
+            'IPv6' => false,
+        ], fn (mixed $value): bool => $value !== null);
+
+        $resource = new Resource(['name' => 'Server', 'clientIdentifier' => 'abc', 'connections' => [$connection]]);
+        $this->assertSame($expected, ($resource->getConnections()[0] ?? null)?->getUri());
+        if ($expected !== null)
+            $this->assertSame('https', $resource->getConnections()[0]->getProtocol());
+    }
 }

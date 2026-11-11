@@ -40,6 +40,20 @@ switch ($path)
         echo \str_repeat('x', $bytes);
         return true;
 
+    case '/rate-limited':
+        // replies 429, with ?after=V as the Retry-After header when given
+        \http_response_code(429);
+        \header('Content-Type: application/json');
+        if (isset($_GET['after'])) \header('Retry-After: ' . $_GET['after']);
+        echo '{"error":"slow down"}';
+        return true;
+
+    case '/redirect-rate-limited':
+        // a redirect whose own Retry-After must not carry over to the reply it leads to
+        \header('Retry-After: 99');
+        \header('Location: /echo?redirected=1', true, 302);
+        return true;
+
     case '/slow':
         \sleep(5);
         echo 'too late';

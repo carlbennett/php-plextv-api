@@ -107,4 +107,67 @@ class ClaimTokenTest extends ApiTestCase
         $this->expectException(UnauthorizedException::class);
         ClaimToken::get(self::TOKEN);
     }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function expiryProvider(): array
+    {
+        return [
+            'zero expiresIn uses the default' => ['{"token":"claim-abc","expiresIn":0}', '2026-11-11T12:04:00+00:00'],
+            'negative expiresIn uses the default' => ['{"token":"claim-abc","expiresIn":-60}', '2026-11-11T12:04:00+00:00'],
+            'null expiry uses the default' => ['{"token":"claim-abc","expiresAt":null,"expiresIn":null}', '2026-11-11T12:04:00+00:00'],
+            'Unix expiresAt' => ['{"token":"claim-abc","expiresAt":1793707200}', '2026-11-03T12:00:00+00:00'],
+            'expiresAt wins over expiresIn' => ['{"token":"claim-abc","expiresAt":"2026-11-11T12:10:00Z","expiresIn":60}', '2026-11-11T12:10:00+00:00'],
+            'offset expiresAt is shown in UTC' => ['{"token":"claim-abc","expiresAt":"2026-11-11T14:10:00+02:00"}', '2026-11-11T12:10:00+00:00'],
+        ];
+    }
+
+    #[DataProvider('expiryProvider')]
+    public function testExpiry(string $body, string $expected): void
+    {
+        $this->transport->queue(200, 'application/json', $body);
+        $claim = ClaimToken::get(self::TOKEN, self::at('2026-11-11T12:00:00Z'));
+        $this->assertSame($expected, $claim->getExpiresAt()->format(\DATE_ATOM));
+        $this->assertSame(['expiresAt' => $expected], $claim->jsonSerialize());
+    }
+
+    public function testClockInAnotherTimeZoneGivesAUtcExpiry(): void
+    {
+        $this->transport->queue(200, 'application/json', '{"token":"' . self::CLAIM . '"}');
+        $claim = ClaimToken::get(self::TOKEN, new \DateTimeImmutable('2026-11-11T17:00:00+05:00'));
+
+        $this->assertSame('2026-11-11T12:04:00+00:00', $claim->getExpiresAt()->format(\DATE_ATOM));
+        $this->assertFalse($claim->isExpired(new \DateTimeImmutable('2026-11-11T07:03:59-05:00')));
+        $this->assertTrue($claim->isExpired(new \DateTimeImmutable('2026-11-11T07:04:00-05:00')));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function malformedClaimProvider(): array
+    {
+        return [
+            'prefix only' => ['claim-'],
+            'upper-case prefix' => ['CLAIM-abc'],
+            'no prefix' => ['abc'],
+            'trailing newline' => ["claim-abc\n"],
+            'space' => ['claim-a b'],
+            'dot' => ['claim-a.b'],
+        ];
+    }
+
+    #[DataProvider('malformedClaimProvider')]
+    public function testConstructorRejectsMalformedTokens(string $token): void
+    {
+        $this->expectException(UnexpectedResponseException::class);
+        new ClaimToken(new \CarlBennett\PlexTvAPI\Auth\Secret($token), self::at('2026-11-11T12:04:00Z'));
+    }
+
+    public function testMalformedExpiryThrows(): void
+    {
+        $this->transport->queue(200, 'application/json', '{"token":"' . self::CLAIM . '","expiresAt":"soon"}');
+        $this->expectException(UnexpectedResponseException::class);
+        ClaimToken::get(self::TOKEN);
+    }
 }
