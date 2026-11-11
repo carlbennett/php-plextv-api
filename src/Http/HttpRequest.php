@@ -118,6 +118,10 @@ final class HttpRequest
                 throw new \InvalidArgumentException('HTTP header values must not contain CR, LF, or NUL characters');
         }
 
+        // encode the body up front, so a body that cannot be encoded fails the same way with any transport
+        $multipart = \stripos($form_mime_type, 'multipart/form-data') === 0;
+        $body = $form && !$multipart ? self::encodeForm($form_mime_type, $form) : '';
+
         if (self::$handler !== null)
         {
             $reply = (self::$handler)($method, $url, $form_mime_type, $form, $extra_headers, $redact_query);
@@ -177,7 +181,7 @@ final class HttpRequest
             }
             else
             {
-                \curl_setopt($curl, \CURLOPT_POSTFIELDS, self::encodeForm($form_mime_type, $form));
+                \curl_setopt($curl, \CURLOPT_POSTFIELDS, $body);
                 $headers[] = 'Content-Type: ' . $form_mime_type;
             }
         }
@@ -243,13 +247,23 @@ final class HttpRequest
      * empty "name[]=" field, so that a list can be cleared. Other values are encoded by http_build_query().
      *
      * @param array<string, mixed> $form
-     * @throws \JsonException if a JSON body cannot be encoded.
+     * @throws \InvalidArgumentException if a JSON body cannot be encoded, for example because a value is not UTF-8.
      */
     public static function encodeForm(string $form_mime_type, #[\SensitiveParameter] array $form): string
     {
         $type = \strtolower(\trim(\explode(';', $form_mime_type)[0]));
         if ($type === 'application/json' || \str_ends_with($type, '+json'))
-            return \json_encode($form, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION);
+        {
+            try
+            {
+                return \json_encode($form, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION);
+            }
+            catch (\JsonException $e)
+            {
+                // the JsonException is not chained: its trace would carry the form
+                throw new \InvalidArgumentException(\sprintf('the request body cannot be encoded as JSON: %s', $e->getMessage()));
+            }
+        }
 
         $fields = [];
         foreach ($form as $name => $value)

@@ -65,7 +65,26 @@ class EncodeFormTest extends TestCase
 
     public function testUnencodableJsonThrows(): void
     {
-        $this->expectException(\JsonException::class);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('the request body cannot be encoded as JSON');
         HttpRequest::encodeForm('application/json', ['bad' => "\xB1\x31"]);
+    }
+
+    public function testUnencodableJsonFailsBeforeAnyTransport(): void
+    {
+        $transport = \CarlBennett\PlexTvAPI\Tests\Support\FakeTransport::install();
+        try
+        {
+            HttpRequest::execute('POST', 'https://plex.invalid/', 'application/json', ['bad' => "\xB1\x31"]);
+            $this->fail('expected an exception');
+        }
+        catch (\InvalidArgumentException)
+        {
+            $this->assertSame([], $transport->requests);
+        }
+        finally
+        {
+            \CarlBennett\PlexTvAPI\Tests\Support\FakeTransport::uninstall();
+        }
     }
 }

@@ -112,6 +112,16 @@ class AttributesTest extends TestCase
         (new Attributes(['n' => $value], 'Thing'))->nullableInt('n');
     }
 
+    public function testIntAcceptsLeadingZeros(): void
+    {
+        $attributes = new Attributes(['a' => '007', 'b' => '-007', 'c' => '000', 'd' => '-0', 'e' => '00009223372036854775807'], 'Thing');
+        $this->assertSame(7, $attributes->int('a'));
+        $this->assertSame(-7, $attributes->int('b'));
+        $this->assertSame(0, $attributes->int('c'));
+        $this->assertSame(0, $attributes->int('d'));
+        $this->assertSame(\PHP_INT_MAX, $attributes->int('e'));
+    }
+
     public function testIntRejectsOverflow(): void
     {
         $this->expectException(UnexpectedResponseException::class);

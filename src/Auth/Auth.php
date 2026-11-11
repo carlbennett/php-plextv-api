@@ -133,11 +133,14 @@ final class Auth
      * Verifies a stored user access token for validity. This connects to the Plex.tv API.
      *
      * @param string $user_access_token The stored access token.
-     * @return bool True if access token is valid, false if Plex.tv rejects it (401).
+     * @return bool True if access token is valid, false if Plex.tv rejects it (401). An empty token is not valid, so it
+     *     gives false without a request.
      * @throws PlexTvAPIException for any other failure, such as a transport error or another status code.
      */
     public static function verifyUserAccessToken(#[\SensitiveParameter] string $user_access_token): bool
     {
+        if ($user_access_token === '') return false;
+
         try
         {
             PlexRequest::send('GET', '/api/v2/user', $user_access_token, okCodes: [200]);

@@ -234,6 +234,12 @@ class AuthTest extends TestCase
         }
     }
 
+    public function testVerifyUserAccessTokenWithEmptyTokenIsFalse(): void
+    {
+        $this->assertFalse(Auth::verifyUserAccessToken(''));
+        $this->assertSame([], $this->transport->requests);
+    }
+
     public function testVerifyUserAccessTokenTransportFailureThrows(): void
     {
         $this->transport->queue(0, null, false);

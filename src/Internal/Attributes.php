@@ -50,7 +50,7 @@ final class Attributes
 
     /**
      * Gets a whole number, where a missing, null, or empty value means null. Numeric strings are accepted only when
-     * they are exactly a whole number, without spaces, signs other than "-", or fractions.
+     * they are exactly a whole number, without spaces, signs other than "-", or fractions; leading zeros are allowed.
      *
      * @throws UnexpectedResponseException if the value is not a whole number, or does not fit in an int.
      */
@@ -60,10 +60,12 @@ final class Attributes
         if ($value === null || $value === '') return null;
         if (\is_int($value)) return $value;
 
-        if (!\is_string($value) || \preg_match('/^-?\d+\z/', $value) !== 1)
+        if (!\is_string($value) || \preg_match('/^(-?)(\d+)\z/', $value, $match) !== 1)
             throw $this->invalid($name, 'a non-numeric');
 
-        $int = \filter_var($value, \FILTER_VALIDATE_INT);
+        // leading zeros, as in "007", are accepted as 0.x did; filter_var() alone would reject them
+        $digits = \ltrim($match[2], '0');
+        $int = \filter_var($match[1] . ($digits === '' ? '0' : $digits), \FILTER_VALIDATE_INT);
         if ($int === false)
             throw $this->invalid($name, 'an out-of-range');
 

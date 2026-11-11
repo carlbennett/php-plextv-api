@@ -100,8 +100,8 @@ final readonly class SharedServer implements \JsonSerializable
     {
         $machineId = Validate::identifier($machineId, 'the machine identifier');
         $invitee = \trim($emailOrUsername);
-        if ($invitee === '' || \strlen($invitee) > 255 || \preg_match('/[\x00-\x1F\x7F]/', $invitee) === 1)
-            throw new \InvalidArgumentException('the email address or username must be 1 to 255 printable characters');
+        if ($invitee === '' || \strlen($invitee) > 255 || \preg_match('/[\x00-\x1F\x7F]/', $invitee) === 1 || !\mb_check_encoding($invitee, 'UTF-8'))
+            throw new \InvalidArgumentException('the email address or username must be 1 to 255 printable UTF-8 characters');
 
         $body = [
             'server_id' => $machineId,

@@ -225,7 +225,7 @@ class ResourceTest extends ApiTestCase
             'http left out when https required' => [[$http, $remote], ['httpsRequired' => true], true, true, ['https://remote']],
             'relay left out when not allowed by caller' => [[$relay], [], false, false, []],
             'relay left out when not allowed by resource' => [[$relay, $remote], ['relay' => false], false, true, ['https://remote']],
-            'relay https before insecure direct' => [[$http, $relay], [], true, true, ['http://plain', 'https://relay']],
+            'insecure direct before relay https' => [[$http, $relay], [], true, true, ['http://plain', 'https://relay']],
         ];
     }
 

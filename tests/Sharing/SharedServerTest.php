@@ -188,6 +188,8 @@ class SharedServerTest extends ApiTestCase
             'zero share id' => [fn () => SharedServer::remove($t, self::MACHINE, 0)],
             'negative share id' => [fn () => SharedServer::update($t, self::MACHINE, -1, [1])],
             'empty invitee' => [fn () => SharedServer::invite($t, self::MACHINE, '  ', [1])],
+            'invitee not UTF-8' => [fn () => SharedServer::invite($t, self::MACHINE, "\xff@example.com", [1])],
+            'filter not UTF-8' => [fn () => SharedServer::invite($t, self::MACHINE, 'dave', [1], new SharingSettings(filterAll: "label=\xff"))],
             'invitee with newline' => [fn () => SharedServer::invite($t, self::MACHINE, "a\nb", [1])],
             // an empty list must not mean "every library"; that needs SharedServer::ALL_LIBRARIES
             'empty section list on invite' => [fn () => SharedServer::invite($t, self::MACHINE, 'dave', self::untyped('[]'))],

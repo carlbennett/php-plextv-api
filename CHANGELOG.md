@@ -58,7 +58,8 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
 - `HttpRequest::$max_response_bytes` (default 8 MiB) caps reply bodies, chunked or not.
 - `HttpRequest::$ca_bundle` sets a CA bundle for TLS verification.
 - `HttpRequest::expectStatus()`, and an optional context argument for it and `HttpRequest::expectReply()`.
-- `HttpRequest::encodeForm()`, and JSON request bodies for an `application/json` form MIME type.
+- `HttpRequest::encodeForm()`, and JSON request bodies for an `application/json` form MIME type. A body that
+  cannot be encoded (such as text that is not UTF-8) throws `InvalidArgumentException` before anything is sent.
 - `Reply['error_code']` holds the curl error code of a failed transfer, and `Reply['retry_after']` the seconds
   from a `Retry-After` header.
 - `CHANGELOG.md` and `UPGRADE.md`.
@@ -100,7 +101,7 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
   or in an encoding other than UTF-8 are rejected, libxml may not use the network, and malformed XML is reported
   by line and column only, never with libxml's text, which can quote the body.
 - Reply fields are validated strictly: flags must be true, false, 0, 1, "0", or "1", and whole numbers must not be
-  floats, padded, or out of range.
+  floats, padded with spaces, or out of range (leading zeros are accepted, as before).
 - `Sharing\User::getUsers()` throws `UnauthorizedException` for a rejected token, and requires
   `Config::$client_id` like every other request that sends a token.
 

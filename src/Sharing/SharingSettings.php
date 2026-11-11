@@ -11,6 +11,9 @@ use \CarlBennett\PlexTvAPI\Internal\Attributes;
  */
 final readonly class SharingSettings implements \JsonSerializable
 {
+    /**
+     * @throws \InvalidArgumentException if a filter is not UTF-8 text.
+     */
     public function __construct(
         private bool $allowSync = false,
         private bool $allowCameraUpload = false,
@@ -22,7 +25,14 @@ final readonly class SharingSettings implements \JsonSerializable
         private string $filterMusic = '',
         private string $filterPhotos = '',
         private string $filterTelevision = '',
-    ) {}
+    )
+    {
+        foreach ([$filterAll, $filterMovies, $filterMusic, $filterPhotos, $filterTelevision] as $filter)
+        {
+            if (!\mb_check_encoding($filter, 'UTF-8'))
+                throw new \InvalidArgumentException('sharing filters must be UTF-8 text');
+        }
+    }
 
     /**
      * Reads the settings from the attributes of a SharedServer element; missing attributes take their defaults.
