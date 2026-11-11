@@ -1,0 +1,48 @@
+{
+  "id": 5001,
+  "name": "Alice's Home",
+  "guestUserID": 1003,
+  "guestUserUUID": "aaaaaaaaaaaaaaaa",
+  "guestEnabled": true,
+  "subscription": true,
+  "users": [
+    {
+      "id": 1001,
+      "uuid": "0123456789abcdef",
+      "title": "Alice",
+      "username": "alice",
+      "email": "alice@example.com",
+      "friendlyName": "Alice A.",
+      "thumb": "https://plex.tv/users/0123456789abcdef/avatar?c=1",
+      "hasPassword": true,
+      "restricted": false,
+      "updatedAt": 1767225600,
+      "restrictionProfile": null,
+      "admin": true,
+      "guest": false,
+      "protected": true,
+      "home": true
+    },
+    {
+      "id": 1004,
+      "uuid": "bbbbbbbbbbbbbbbb",
+      "title": "Kid",
+      "username": null,
+      "email": null,
+      "thumb": "https://plex.tv/users/bbbbbbbbbbbbbbbb/avatar?c=1",
+      "hasPassword": false,
+      "restricted": true,
+      "restrictionProfile": "little_kid",
+      "admin": false,
+      "guest": false,
+      "protected": false,
+      "home": true
+    },
+    {
+      "id": 1003,
+      "uuid": "aaaaaaaaaaaaaaaa",
+      "title": "Guest",
+      "guest": true
+    }
+  ]
+}

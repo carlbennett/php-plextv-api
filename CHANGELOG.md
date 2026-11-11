@@ -27,6 +27,10 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
   (`GET /api/v2/resources`) with their `Resources\Connection`s. `getBestConnection()` and
   `getConnectionsByPreference()` rank connections without any network request, and never pick plain http unless
   `allowInsecure: true` is passed. Connections with unsafe URIs are left out.
+- `Home\HomeUser::getHomeUsers($token)` lists the members of a Plex Home (`GET /api/v2/home/users`), and
+  `HomeUser::switchUser($token, $uuid, $pin)` switches to a member and returns its token as a `Secret`
+  (`POST /api/v2/home/users/{uuid}/switch`). The four-digit PIN is sent in the request body, and a refused switch
+  (401 or 403) throws `UnauthorizedException` without retrying.
 - `Auth\Secret` holds tokens returned by the API, such as a server's access token, so that dumps, string casts,
   JSON, and serialization never reveal them; `reveal()` returns the value.
 - Every Plex.tv request sends `X-Plex-Product`, `X-Plex-Version`, `X-Plex-Platform`, `X-Plex-Platform-Version`,

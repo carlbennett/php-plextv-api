@@ -1,0 +1,12 @@
+{
+  "id": 1004,
+  "uuid": "bbbbbbbbbbbbbbbb",
+  "username": null,
+  "title": "Kid",
+  "email": null,
+  "thumb": "https://plex.tv/users/bbbbbbbbbbbbbbbb/avatar?c=1",
+  "restricted": true,
+  "home": true,
+  "authToken": "switched-token-ABC",
+  "authenticationToken": "switched-token-ABC"
+}
