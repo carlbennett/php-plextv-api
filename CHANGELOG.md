@@ -39,6 +39,8 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
 - `Sharing\UserServer` getters: `getId()`, `getServerId()`, `getMachineIdentifier()`, `getName()`,
   `getNumLibraries()`, `hasAllLibraries()`, `isOwned()`, `isPending()`, and `getLastSeenAt()`.
 - `HttpRequest::encodeForm()`, and JSON request bodies for an `application/json` form MIME type.
+- `Devices\Device::getDevices($token)` lists the devices signed in to the account (`GET /api/v2/devices`), and
+  `Device::delete($token, $id)` signs one out (`DELETE /api/v2/devices/{id}`).
 - `Auth\Secret` holds tokens returned by the API, such as a server's access token, so that dumps, string casts,
   JSON, and serialization never reveal them; `reveal()` returns the value.
 - Every Plex.tv request sends `X-Plex-Product`, `X-Plex-Version`, `X-Plex-Platform`, `X-Plex-Platform-Version`,

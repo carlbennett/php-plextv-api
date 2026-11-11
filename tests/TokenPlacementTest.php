@@ -4,6 +4,7 @@ namespace CarlBennett\PlexTvAPI\Tests;
 
 use \CarlBennett\PlexTvAPI\Account\Account;
 use \CarlBennett\PlexTvAPI\Auth\Auth;
+use \CarlBennett\PlexTvAPI\Devices\Device;
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
 use \CarlBennett\PlexTvAPI\Home\HomeUser;
 use \CarlBennett\PlexTvAPI\Resources\Resource;
@@ -30,6 +31,8 @@ class TokenPlacementTest extends ApiTestCase
         return [
             'Account\Account::get' => [fn (#[\SensitiveParameter] string $token) => Account::get($token), 'application/json', Fixture::read('account/user.json')],
             'Auth::verifyUserAccessToken' => [fn (#[\SensitiveParameter] string $token) => Auth::verifyUserAccessToken($token), 'application/json', '{}'],
+            'Devices\Device::getDevices' => [fn (#[\SensitiveParameter] string $token) => Device::getDevices($token), 'application/json', Fixture::read('devices/devices.json')],
+            'Devices\Device::delete' => [fn (#[\SensitiveParameter] string $token) => Device::delete($token, 1), 'application/json', '{}'],
             'Home\HomeUser::getHomeUsers' => [fn (#[\SensitiveParameter] string $token) => HomeUser::getHomeUsers($token), 'application/json', Fixture::read('home/users.json')],
             'Home\HomeUser::switchUser' => [fn (#[\SensitiveParameter] string $token) => HomeUser::switchUser($token, 'bbbbbbbbbbbbbbbb', '4821'), 'application/json', Fixture::read('home/switch.json')],
             'Resources\Resource::getResources' => [fn (#[\SensitiveParameter] string $token) => Resource::getResources($token), 'application/json', Fixture::read('resources/resources.json')],
