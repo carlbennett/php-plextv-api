@@ -3,6 +3,7 @@
 namespace CarlBennett\PlexTvAPI\Tests;
 
 use \CarlBennett\PlexTvAPI\Account\Account;
+use \CarlBennett\PlexTvAPI\Account\PrivacySettings;
 use \CarlBennett\PlexTvAPI\Account\Webhooks;
 use \CarlBennett\PlexTvAPI\Auth\Auth;
 use \CarlBennett\PlexTvAPI\Devices\Device;
@@ -32,6 +33,8 @@ class TokenPlacementTest extends ApiTestCase
     {
         return [
             'Account\Account::get' => [fn (#[\SensitiveParameter] string $token) => Account::get($token), 'application/json', Fixture::read('account/user.json')],
+            'Account\PrivacySettings::get' => [fn (#[\SensitiveParameter] string $token) => PrivacySettings::get($token), 'application/json', '{"optOutPlayback":false}'],
+            'Account\PrivacySettings::update' => [fn (#[\SensitiveParameter] string $token) => PrivacySettings::update($token, true, false), 'application/json', '{}'],
             'Account\Webhooks::get' => [fn (#[\SensitiveParameter] string $token) => Webhooks::get($token), 'application/json', '[{"url":"https://hooks.example/a"}]'],
             'Account\Webhooks::set' => [fn (#[\SensitiveParameter] string $token) => Webhooks::set($token, ['https://hooks.example/a']), 'application/json', '{}'],
             'Account\Webhooks::add' => [fn (#[\SensitiveParameter] string $token) => Webhooks::add($token, 'https://hooks.example/a'), 'application/json', '[{"url":"https://hooks.example/a"}]'],

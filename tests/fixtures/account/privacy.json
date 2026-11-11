@@ -1,0 +1,1 @@
+{"optOutPlayback": true, "optOutLibraryStats": false, "domain": "https://events.plex.tv", "baseUrl": "https://events.plex.tv/collector/api/v1", "metrics": [{"event": "app:start", "status": "playback"}]}
