@@ -9,54 +9,55 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
 ## [1.0.0] - Unreleased
 
 ### Added
+- API coverage:
+  - `Account\Account::get()` reads the token's account (`GET /api/v2/user`), with its Plex Home status and
+    `Account\Subscription` (Plex Pass). The account's token in the reply is never stored.
+  - `Account\Webhooks::get()`, `set()`, `add()`, and `remove()` manage the account's webhooks
+    (`/api/v2/user/webhooks`, Plex Pass). New URLs must be https unless `allowInsecure: true` is passed.
+  - `Account\PrivacySettings::get()` and `update()` read and change the account's statistics opt-outs
+    (`/api/v2/user/privacy`).
+  - `Auth\Pin`, a sign-in PIN with `getExpiresAt()`, `getExpiresIn()`, `isExpired()`, `getQr()`, `isTrusted()`,
+    and the user's token as a `Secret` once `isAuthorized()`. `Auth::createPin()` creates one, `Auth::checkPin()`
+    and `Pin::check()` poll it, and `Pin::check()` refuses to poll an expired PIN.
+  - `Resources\Resource::getResources()` and `getServers()` list the account's devices and servers
+    (`GET /api/v2/resources`) with their `Resources\Connection`s. `getBestConnection()` and
+    `getConnectionsByPreference()` rank connections without any network request, and never pick plain http
+    unless `allowInsecure: true` is passed. Connections with unsafe URIs are left out.
+  - `Home\HomeUser::getHomeUsers()` lists the members of a Plex Home (`GET /api/v2/home/users`), and
+    `HomeUser::switchUser()` switches to a member and returns its token as a `Secret`
+    (`POST /api/v2/home/users/{uuid}/switch`). The four-digit PIN is sent in the request body, and a refused
+    switch (401 or 403) throws `UnauthorizedException` without retrying.
+  - `Sharing\SharedServer::getSharedServers()`, `invite()`, `update()`, and `remove()` manage who a server is
+    shared with (`/api/servers/{machineId}/shared_servers`), with `SharedSection`, `SharingSettings`, and
+    `LibrarySection::getSections()` (`GET /api/servers/{machineId}`) for the library ids to share.
+  - `Sharing\ServerUser::getServerUsers()` lists a server's users (`GET /api/v2/server/users`) using the server's
+    own Plex.tv token.
+  - `Sharing\UserServer` getters: `getId()`, `getServerId()`, `getMachineIdentifier()`, `getName()`,
+    `getNumLibraries()`, `hasAllLibraries()`, `isOwned()`, `isPending()`, and `getLastSeenAt()`.
+  - `Devices\Device::getDevices()` lists the devices signed in to the account (`GET /api/v2/devices`), and
+    `Device::delete()` signs one out (`DELETE /api/v2/devices/{id}`).
+  - `Server\ClaimToken::get()` gets a token to claim a new server (`GET /api/claim/token.json`), held as a
+    `Secret` with `getExpiresAt()` and `isExpired()`.
+  - Public endpoints that need no token or client identifier: `Info\GeoIp::get()` (`/api/v2/geoip`),
+    `Info\Feature::getFeatures()` (`/api/v2/features`), and `Info\ReleaseChannel::getReleaseChannels()`
+    (`/api/v2/release_channels`).
 - `Config` holds the client identity sent to Plex.tv (`$client_id`, `$product`, `$version`, `$platform`,
   `$device_name`) and the library version (`Config::VERSION`).
-- `CHANGELOG.md` and `UPGRADE.md`.
-- Composer branch alias `dev-main` => `1.x-dev`.
-- `HttpRequest::$max_response_bytes` (default 8 MiB) caps reply bodies, chunked or not.
-- `HttpRequest::$ca_bundle` sets a CA bundle for TLS verification.
-- `Reply['error_code']` holds the curl error code of a failed transfer, and `Reply['retry_after']` the seconds
-  from a `Retry-After` header.
+- Every Plex.tv request sends `X-Plex-Product`, `X-Plex-Version`, `X-Plex-Platform`, `X-Plex-Platform-Version`,
+  `X-Plex-Device-Name`, and `X-Plex-Client-Identifier` headers.
 - Typed exceptions, all extending `PlexTvAPIException`: `TransportException`, `UnexpectedResponseException`, and
   `HttpException` (with `getStatusCode()`) with `UnauthorizedException` (401), `ForbiddenException` (403),
   `NotFoundException` (404), `GoneException` (410), and `RateLimitedException` (429, with `getRetryAfter()`).
-- `HttpRequest::expectStatus()`, and an optional context argument for it and `HttpRequest::expectReply()`.
-- `Account\Account::get($token)` reads the token's account (`GET /api/v2/user`), with its Plex Home status and
-  `Account\Subscription` (Plex Pass). The account's token in the reply is never stored.
-- `Resources\Resource::getResources($token)` and `getServers($token)` list the account's devices and servers
-  (`GET /api/v2/resources`) with their `Resources\Connection`s. `getBestConnection()` and
-  `getConnectionsByPreference()` rank connections without any network request, and never pick plain http unless
-  `allowInsecure: true` is passed. Connections with unsafe URIs are left out.
-- `Home\HomeUser::getHomeUsers($token)` lists the members of a Plex Home (`GET /api/v2/home/users`), and
-  `HomeUser::switchUser($token, $uuid, $pin)` switches to a member and returns its token as a `Secret`
-  (`POST /api/v2/home/users/{uuid}/switch`). The four-digit PIN is sent in the request body, and a refused switch
-  (401 or 403) throws `UnauthorizedException` without retrying.
-- Sharing: `Sharing\SharedServer::getSharedServers()`, `invite()`, `update()`, and `remove()` manage who a server
-  is shared with (`/api/servers/{machineId}/shared_servers`), with `SharedSection`, `SharingSettings`, and
-  `LibrarySection::getSections()` (`GET /api/servers/{machineId}`) for the library ids to share.
-- `Sharing\ServerUser::getServerUsers($serverToken)` lists a server's users (`GET /api/v2/server/users`) using the
-  server's own Plex.tv token.
-- `Sharing\UserServer` getters: `getId()`, `getServerId()`, `getMachineIdentifier()`, `getName()`,
-  `getNumLibraries()`, `hasAllLibraries()`, `isOwned()`, `isPending()`, and `getLastSeenAt()`.
-- `HttpRequest::encodeForm()`, and JSON request bodies for an `application/json` form MIME type.
-- `Devices\Device::getDevices($token)` lists the devices signed in to the account (`GET /api/v2/devices`), and
-  `Device::delete($token, $id)` signs one out (`DELETE /api/v2/devices/{id}`).
-- `Account\Webhooks::get()`, `set()`, `add()`, and `remove()` manage the account's webhooks
-  (`/api/v2/user/webhooks`, Plex Pass). New URLs must be https unless `allowInsecure: true` is passed.
-- `Server\ClaimToken::get($token)` gets a token to claim a new server (`GET /api/claim/token.json`), held as a
-  `Secret` with `getExpiresAt()` and `isExpired()`.
-- `Account\PrivacySettings::get()` and `update()` read and change the account's statistics opt-outs
-  (`/api/v2/user/privacy`).
-- Public endpoints that need no token or client identifier: `Info\GeoIp::get()` (`/api/v2/geoip`),
-  `Info\Feature::getFeatures()` (`/api/v2/features`), and `Info\ReleaseChannel::getReleaseChannels()`
-  (`/api/v2/release_channels`).
-- `Auth\Pin`, a sign-in PIN with `getExpiresAt()`, `getExpiresIn()`, `isExpired()`, `getQr()`, `isTrusted()`, and
-  the user's token as a `Secret` once `isAuthorized()`. `Auth::createPin()` creates one, `Auth::checkPin()` and
-  `Pin::check()` poll it, and `Pin::check()` refuses to poll an expired PIN.
 - `Auth\Secret` holds tokens returned by the API, such as a server's access token, so that dumps, string casts,
   JSON, and serialization never reveal them; `reveal()` returns the value.
-- Every Plex.tv request sends `X-Plex-Product`, `X-Plex-Version`, `X-Plex-Platform`, `X-Plex-Platform-Version`,
-  `X-Plex-Device-Name`, and `X-Plex-Client-Identifier` headers.
+- `HttpRequest::$max_response_bytes` (default 8 MiB) caps reply bodies, chunked or not.
+- `HttpRequest::$ca_bundle` sets a CA bundle for TLS verification.
+- `HttpRequest::expectStatus()`, and an optional context argument for it and `HttpRequest::expectReply()`.
+- `HttpRequest::encodeForm()`, and JSON request bodies for an `application/json` form MIME type.
+- `Reply['error_code']` holds the curl error code of a failed transfer, and `Reply['retry_after']` the seconds
+  from a `Retry-After` header.
+- `CHANGELOG.md` and `UPGRADE.md`.
+- Composer branch alias `dev-main` => `1.x-dev`.
 
 ### Changed
 - Classes moved into sub-namespaces: `Auth\Auth`, `Http\HttpRequest`, `Internal\Attributes`, `Sharing\User`,
@@ -75,8 +76,7 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
   localhost) without credentials, query, or fragment.
 - Exception messages for failed transfers no longer include curl's error text, which can echo the URL.
 - Token, PIN and password parameters are marked `#[\SensitiveParameter]`, so they do not appear in stack traces.
-- `HttpRequest` is final.
-- `Auth` is final.
+- `Auth` and `HttpRequest` are final.
 - A urlencoded form field holding a list is sent as repeated `name[]=value` fields (and an empty list as `name[]=`)
   instead of `name[0]=value`.
 - `Sharing\UserServer`'s JSON has `lastSeenAt` as an ISO-8601 string, and `lastSeenAt` and `numLibraries` are
@@ -91,8 +91,6 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
   floats, padded, or out of range.
 - `Sharing\User::getUsers()` throws `UnauthorizedException` for a rejected token, and requires
   `Config::$client_id` like every other request that sends a token.
-- `Auth::generatePINCode()` and `Auth::verifyPINCode()` send the client identifier and product as headers instead of
-  query parameters.
 
 ### Removed
 - `Auth::generatePINCode()`, `Auth::verifyPINCode()`, and the four-argument `Auth::getInteractiveAuthUrl()`; use
