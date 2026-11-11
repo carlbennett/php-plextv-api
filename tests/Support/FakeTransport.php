@@ -2,7 +2,7 @@
 
 namespace CarlBennett\PlexTvAPI\Tests\Support;
 
-use \CarlBennett\PlexTvAPI\HttpRequest;
+use \CarlBennett\PlexTvAPI\Http\HttpRequest;
 
 /**
  * Stands in for the curl transport: records each request and answers with queued replies.

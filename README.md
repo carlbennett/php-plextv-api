@@ -17,15 +17,16 @@ Set a client identifier before calling any method that talks to Plex.tv.
 Generate it once and store it, then reuse it for every later request:
 
 ```php
-use CarlBennett\PlexTvAPI\Auth;
-use CarlBennett\PlexTvAPI\User;
+use CarlBennett\PlexTvAPI\Auth\Auth;
+use CarlBennett\PlexTvAPI\Config;
+use CarlBennett\PlexTvAPI\Sharing\User;
 
-Auth::$client_id = $stored_client_id ?? Auth::generateClientId();
-Auth::$app_name = 'My App';
+Config::$client_id = $stored_client_id ?? Auth::generateClientId();
+Config::$product = 'My App';
 
 // Step 1: request a PIN and send the user to Plex.tv to sign in.
 [$pin_id, $pin_code] = Auth::generatePINCode();
-$url = Auth::getInteractiveAuthUrl(Auth::$client_id, $pin_code, Auth::getForwardUrl(), Auth::$app_name);
+$url = Auth::getInteractiveAuthUrl(Config::$client_id, $pin_code, Auth::getForwardUrl(), Config::$product);
 
 // Step 2: once the user returns, exchange the PIN for an access token.
 $token = Auth::verifyPINCode($pin_id, $pin_code);
@@ -39,6 +40,10 @@ if ($token !== null && Auth::verifyUserAccessToken($token)) {
 `Auth::getForwardUrl()` builds the return URL from the current request. In
 production, set `Auth::$forward_url_base` (e.g. `https://example.com`) so that it does
 not trust the client-supplied `Host` header.
+
+## Upgrading
+
+See [UPGRADE.md](UPGRADE.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Development
 

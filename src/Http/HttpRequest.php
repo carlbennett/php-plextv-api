@@ -1,7 +1,8 @@
 <?php /* vim: set colorcolumn= expandtab shiftwidth=4 softtabstop=4 tabstop=4 smarttab: */
 
-namespace CarlBennett\PlexTvAPI;
+namespace CarlBennett\PlexTvAPI\Http;
 
+use \CarlBennett\PlexTvAPI\Config;
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
 
 /**
@@ -23,7 +24,7 @@ class HttpRequest
     /** @var non-empty-string Comma-separated protocols that redirects may use, see CURLOPT_REDIR_PROTOCOLS_STR. */
     public static string $redirect_protocols = 'https';
     public static int $timeout = 30; // seconds for the whole transfer, including connecting and redirects
-    public static string $user_agent = 'php-plextv-api (+https://github.com/carlbennett/php-plextv-api)';
+    public static string $user_agent = 'php-plextv-api/' . Config::VERSION . ' (+https://github.com/carlbennett/php-plextv-api)';
 
     /**
      * Replaces the curl transport when set. It receives the same arguments as execute() and must return the same

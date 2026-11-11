@@ -1,8 +1,13 @@
 <?php /* vim: set colorcolumn= expandtab shiftwidth=4 softtabstop=4 tabstop=4 smarttab: */
 
-namespace CarlBennett\PlexTvAPI;
+namespace CarlBennett\PlexTvAPI\Sharing;
 
-class Server implements \JsonSerializable
+use \CarlBennett\PlexTvAPI\Internal\Attributes;
+
+/**
+ * A server that a shared user has been added to, as listed inside a User.
+ */
+final readonly class UserServer implements \JsonSerializable
 {
     private bool $allLibraries;
     private int $id;
@@ -16,7 +21,7 @@ class Server implements \JsonSerializable
 
     /**
      * @param array<string, ?string> $data The attributes of a Server element from the Plex.tv users API.
-     * @throws Exceptions\PlexTvAPIException if a required attribute is missing or invalid.
+     * @throws \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException if a required attribute is missing or invalid.
      */
     public function __construct(array $data)
     {

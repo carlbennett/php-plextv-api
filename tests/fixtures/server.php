@@ -1,6 +1,6 @@
 <?php /* vim: set colorcolumn= expandtab shiftwidth=4 softtabstop=4 tabstop=4 smarttab: */
 
-// Router for PHP's built-in web server, used by tests/HttpRequestTest.php.
+// Router for PHP's built-in web server, used by tests/Http/HttpRequestTest.php.
 
 $path = \parse_url($_SERVER['REQUEST_URI'], \PHP_URL_PATH);
 

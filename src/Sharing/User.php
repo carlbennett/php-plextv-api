@@ -1,19 +1,18 @@
 <?php /* vim: set colorcolumn= expandtab shiftwidth=4 softtabstop=4 tabstop=4 smarttab: */
 
-namespace CarlBennett\PlexTvAPI;
+namespace CarlBennett\PlexTvAPI\Sharing;
 
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
-use \CarlBennett\PlexTvAPI\HttpRequest;
-use \CarlBennett\PlexTvAPI\IMutable;
-use \CarlBennett\PlexTvAPI\Server;
+use \CarlBennett\PlexTvAPI\Http\HttpRequest;
+use \CarlBennett\PlexTvAPI\Internal\Attributes;
 use \XMLReader;
 
-class User implements IMutable, \JsonSerializable
+/**
+ * A user that the account owner shares servers with, or a member of their Plex Home.
+ */
+final readonly class User implements \JsonSerializable
 {
     public const BASEURL_API_USERS = 'https://plex.tv/api/users';
-
-    /** @var array<string, mixed> */
-    private array $_internaldata;
 
     private bool $allowCameraUpload;
     private bool $allowChannels;
@@ -31,7 +30,7 @@ class User implements IMutable, \JsonSerializable
     private bool $protected;
     private ?int $recommendationsPlaylistId;
     private bool $restricted;
-    /** @var list<Server> */
+    /** @var list<UserServer> */
     private array $servers;
     private string $thumb;
     private string $title;
@@ -45,18 +44,6 @@ class User implements IMutable, \JsonSerializable
      */
     public function __construct(array $data)
     {
-        $this->_internaldata = $data;
-        $this->allocate();
-    }
-
-    /**
-     * Call this method to allocate the object from storage using its object properties. This is part of the IMutable interface.
-     *
-     * @return void
-     */
-    public function allocate(): void
-    {
-        $data = $this->_internaldata;
         if (empty($data))
             throw new PlexTvAPIException('empty array cannot be deserialized into object');
 
@@ -77,20 +64,10 @@ class User implements IMutable, \JsonSerializable
         $this->protected = $attributes->bool('protected');
         $this->recommendationsPlaylistId = $attributes->nullableInt('recommendationsPlaylistId');
         $this->restricted = $attributes->bool('restricted');
-        $this->servers = \array_values(\array_filter((array) ($data['servers'] ?? []), fn ($server) => $server instanceof Server));
+        $this->servers = \array_values(\array_filter((array) ($data['servers'] ?? []), fn ($server) => $server instanceof UserServer));
         $this->thumb = $attributes->string('thumb');
         $this->title = $attributes->string('title');
         $this->username = $attributes->nullableString('username');
-    }
-
-    /**
-     * Call this method to commit the object to storage using its object properties. This is part of the IMutable interface.
-     *
-     * @return void
-     */
-    public function commit(): void
-    {
-        throw new PlexTvAPIException('this method is not yet implemented');
     }
 
     /**
@@ -256,7 +233,7 @@ class User implements IMutable, \JsonSerializable
     /**
      * Gets the servers that this user has been added to.
      *
-     * @return list<Server> The array of Server objects.
+     * @return list<UserServer> The array of UserServer objects.
      */
     public function getServers(): array
     {
@@ -363,7 +340,7 @@ class User implements IMutable, \JsonSerializable
                 }
                 else if ($xml->nodeType === XMLReader::ELEMENT && $xml->name == 'Server' && $current_user)
                 {
-                    $servers[] = new Server([
+                    $servers[] = new UserServer([
                         'allLibraries' => $xml->getAttribute('allLibraries'),
                         'id' => $xml->getAttribute('id'),
                         'lastSeenAt' => $xml->getAttribute('lastSeenAt'),
@@ -421,7 +398,7 @@ class User implements IMutable, \JsonSerializable
             'protected' => $this->protected,
             'recommendationsPlaylistId' => $this->recommendationsPlaylistId,
             'restricted' => $this->restricted,
-            'servers' => $this->servers, // Server objects implement JsonSerializable
+            'servers' => $this->servers, // UserServer objects implement JsonSerializable
             'thumb' => $this->thumb,
             'title' => $this->title,
             'username' => $this->username,

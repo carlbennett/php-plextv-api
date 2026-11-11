@@ -1,6 +1,6 @@
 <?php /* vim: set colorcolumn= expandtab shiftwidth=4 softtabstop=4 tabstop=4 smarttab: */
 
-namespace CarlBennett\PlexTvAPI;
+namespace CarlBennett\PlexTvAPI\Internal;
 
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
 

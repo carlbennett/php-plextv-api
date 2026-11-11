@@ -1,8 +1,9 @@
 <?php /* vim: set colorcolumn= expandtab shiftwidth=4 softtabstop=4 tabstop=4 smarttab: */
 
-namespace CarlBennett\PlexTvAPI\Tests;
+namespace CarlBennett\PlexTvAPI\Tests\Auth;
 
-use \CarlBennett\PlexTvAPI\Auth;
+use \CarlBennett\PlexTvAPI\Auth\Auth;
+use \CarlBennett\PlexTvAPI\Config;
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
 use \CarlBennett\PlexTvAPI\Tests\Support\FakeTransport;
 use \PHPUnit\Framework\TestCase;
@@ -15,7 +16,7 @@ class AuthTest extends TestCase
 
     protected function setUp(): void
     {
-        Auth::$client_id = 'test-client-id';
+        Config::$client_id = 'test-client-id';
         $this->server = $_SERVER;
         unset($_SERVER['HTTPS'], $_SERVER['HTTP_HOST'], $_SERVER['SERVER_NAME']);
         $this->transport = FakeTransport::install();
@@ -24,7 +25,7 @@ class AuthTest extends TestCase
     protected function tearDown(): void
     {
         FakeTransport::uninstall();
-        Auth::$client_id = null;
+        Config::$client_id = null;
         Auth::$forward_url_base = null;
         Auth::$forward_url_endpoint = '/plex/auth';
         $_SERVER = $this->server;
@@ -32,9 +33,9 @@ class AuthTest extends TestCase
 
     public function testRequestsWithoutClientIdThrow(): void
     {
-        Auth::$client_id = null;
+        Config::$client_id = null;
         $this->expectException(PlexTvAPIException::class);
-        $this->expectExceptionMessage('Auth::$client_id must be set');
+        $this->expectExceptionMessage('Config::$client_id must be set');
         Auth::verifyUserAccessToken('token');
     }
 

@@ -1,9 +1,9 @@
 <?php /* vim: set colorcolumn= expandtab shiftwidth=4 softtabstop=4 tabstop=4 smarttab: */
 
-namespace CarlBennett\PlexTvAPI\Tests;
+namespace CarlBennett\PlexTvAPI\Tests\Http;
 
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
-use \CarlBennett\PlexTvAPI\HttpRequest;
+use \CarlBennett\PlexTvAPI\Http\HttpRequest;
 use \PHPUnit\Framework\Attributes\DataProvider;
 use \PHPUnit\Framework\TestCase;
 

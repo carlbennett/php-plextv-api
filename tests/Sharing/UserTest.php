@@ -1,10 +1,11 @@
 <?php /* vim: set colorcolumn= expandtab shiftwidth=4 softtabstop=4 tabstop=4 smarttab: */
 
-namespace CarlBennett\PlexTvAPI\Tests;
+namespace CarlBennett\PlexTvAPI\Tests\Sharing;
 
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
+use \CarlBennett\PlexTvAPI\Sharing\User;
 use \CarlBennett\PlexTvAPI\Tests\Support\FakeTransport;
-use \CarlBennett\PlexTvAPI\User;
+use \CarlBennett\PlexTvAPI\Tests\Support\Fixture;
 use \PHPUnit\Framework\TestCase;
 
 class UserTest extends TestCase
@@ -21,18 +22,9 @@ class UserTest extends TestCase
         FakeTransport::uninstall();
     }
 
-    private static function fixture(string $name): string
-    {
-        $contents = \file_get_contents(__DIR__ . '/fixtures/' . $name);
-        if ($contents === false)
-            throw new \RuntimeException(\sprintf('cannot read fixture %s', $name));
-
-        return $contents;
-    }
-
     public function testGetUsersParsesUsersAndServers(): void
     {
-        $this->transport->queue(200, 'application/xml; charset=utf-8', self::fixture('users.xml'));
+        $this->transport->queue(200, 'application/xml; charset=utf-8', Fixture::read('sharing/users.xml'));
         $users = User::getUsers('secret-token');
 
         $this->assertCount(2, $users);
@@ -58,7 +50,7 @@ class UserTest extends TestCase
 
     public function testGetUsersSendsTokenInHeader(): void
     {
-        $this->transport->queue(200, 'application/xml; charset=utf-8', self::fixture('users.xml'));
+        $this->transport->queue(200, 'application/xml; charset=utf-8', Fixture::read('sharing/users.xml'));
         User::getUsers('secret-token');
 
         $request = $this->transport->lastRequest();
@@ -69,7 +61,7 @@ class UserTest extends TestCase
 
     public function testJsonSerializeIncludesServers(): void
     {
-        $this->transport->queue(200, 'application/xml; charset=utf-8', self::fixture('users.xml'));
+        $this->transport->queue(200, 'application/xml; charset=utf-8', Fixture::read('sharing/users.xml'));
         $json = \json_decode(\json_encode(User::getUsers('secret-token')[0], \JSON_THROW_ON_ERROR), true);
 
         $this->assertSame(1001, $json['id']);
@@ -81,7 +73,7 @@ class UserTest extends TestCase
 
     public function testGetUsersWithTruncatedXmlThrows(): void
     {
-        $xml = self::fixture('users.xml');
+        $xml = Fixture::read('sharing/users.xml');
         $this->transport->queue(200, 'application/xml; charset=utf-8', \substr($xml, 0, (int) (\strlen($xml) / 2)));
 
         $this->expectException(PlexTvAPIException::class);
@@ -99,13 +91,13 @@ class UserTest extends TestCase
 
     public function testGetUsersWithoutCharsetInContentType(): void
     {
-        $this->transport->queue(200, 'application/xml', self::fixture('users.xml'));
+        $this->transport->queue(200, 'application/xml', Fixture::read('sharing/users.xml'));
         $this->assertCount(2, User::getUsers('secret-token'));
     }
 
     public function testGetUsersKeepsUsersWithoutServers(): void
     {
-        $this->transport->queue(200, 'application/xml', self::fixture('users-without-servers.xml'));
+        $this->transport->queue(200, 'application/xml', Fixture::read('sharing/users-without-servers.xml'));
         $users = User::getUsers('secret-token');
 
         $this->assertSame([1001, 1002, 1003], \array_map(fn (User $user) => $user->getId(), $users));
@@ -129,7 +121,7 @@ class UserTest extends TestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('brokenAttributeProvider')]
     public function testGetUsersWithBrokenAttributeThrows(string $search, string $replace, string $message): void
     {
-        $xml = self::fixture('users.xml');
+        $xml = Fixture::read('sharing/users.xml');
         $broken = \preg_replace('/' . \preg_quote($search, '/') . '/', $replace, $xml, 1);
         $this->assertIsString($broken);
         $this->assertNotSame($xml, $broken);
