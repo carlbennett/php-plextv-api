@@ -1,0 +1,4 @@
+{"users": [
+  {"id": 1002, "uuid": "fedcba9876543210", "username": "bob", "title": "bob", "email": "bob@example.com", "thumb": "https://plex.tv/users/fedcba9876543210/avatar", "authToken": "secret-token-XYZ"},
+  {"id": 1005}
+]}

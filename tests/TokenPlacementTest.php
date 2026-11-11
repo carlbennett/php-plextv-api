@@ -7,6 +7,9 @@ use \CarlBennett\PlexTvAPI\Auth\Auth;
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
 use \CarlBennett\PlexTvAPI\Home\HomeUser;
 use \CarlBennett\PlexTvAPI\Resources\Resource;
+use \CarlBennett\PlexTvAPI\Sharing\LibrarySection;
+use \CarlBennett\PlexTvAPI\Sharing\ServerUser;
+use \CarlBennett\PlexTvAPI\Sharing\SharedServer;
 use \CarlBennett\PlexTvAPI\Sharing\User;
 use \CarlBennett\PlexTvAPI\Tests\Support\ApiTestCase;
 use \CarlBennett\PlexTvAPI\Tests\Support\Fixture;
@@ -31,6 +34,12 @@ class TokenPlacementTest extends ApiTestCase
             'Home\HomeUser::switchUser' => [fn (#[\SensitiveParameter] string $token) => HomeUser::switchUser($token, 'bbbbbbbbbbbbbbbb', '4821'), 'application/json', Fixture::read('home/switch.json')],
             'Resources\Resource::getResources' => [fn (#[\SensitiveParameter] string $token) => Resource::getResources($token), 'application/json', Fixture::read('resources/resources.json')],
             'Resources\Resource::getServers' => [fn (#[\SensitiveParameter] string $token) => Resource::getServers($token), 'application/json', Fixture::read('resources/resources.json')],
+            'Sharing\LibrarySection::getSections' => [fn (#[\SensitiveParameter] string $token) => LibrarySection::getSections($token, 'abc'), 'application/xml', Fixture::read('sharing/server.xml')],
+            'Sharing\ServerUser::getServerUsers' => [fn (#[\SensitiveParameter] string $token) => ServerUser::getServerUsers($token), 'application/json', Fixture::read('sharing/server-users.json')],
+            'Sharing\SharedServer::getSharedServers' => [fn (#[\SensitiveParameter] string $token) => SharedServer::getSharedServers($token, 'abc'), 'application/xml', Fixture::read('sharing/shared-servers.xml')],
+            'Sharing\SharedServer::invite' => [fn (#[\SensitiveParameter] string $token) => SharedServer::invite($token, 'abc', 'dave', [1]), 'application/xml', Fixture::read('sharing/shared-server-invite.xml')],
+            'Sharing\SharedServer::update' => [fn (#[\SensitiveParameter] string $token) => SharedServer::update($token, 'abc', 1, [1]), 'application/xml', '<MediaContainer/>'],
+            'Sharing\SharedServer::remove' => [fn (#[\SensitiveParameter] string $token) => SharedServer::remove($token, 'abc', 1), 'application/xml', '<MediaContainer/>'],
             'Sharing\User::getUsers' => [fn (#[\SensitiveParameter] string $token) => User::getUsers($token), 'application/xml', Fixture::read('sharing/users.xml')],
         ];
     }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer friendlyName="myPlex" identifier="com.plexapp.plugins.myplex" machineIdentifier="fedcba9876543210" size="2">
+  <SharedServer id="9001" username="bob" email="bob@example.com" userID="1002" accessToken="secret-token-XYZ" name="Living Room" acceptedAt="1767225600" invitedAt="1767139200" allowSubtitleAdmin="0" allowSync="1" allowCameraUpload="0" allowChannels="1" allowTuners="0" owned="0" allLibraries="0" filterAll="" filterMovies="label=kids" filterMusic="" filterPhotos="" filterTelevision="">
+    <Section id="111" key="1" title="Movies" type="movie" shared="1"/>
+    <Section id="112" key="2" title="TV Shows" type="show" shared="0"/>
+  </SharedServer>
+  <SharedServer id="9002" username="" email="carol@example.com" userID="" accessToken="secret-token-XYZ" name="Living Room" acceptedAt="0" invitedAt="1767225600" owned="0" allLibraries="1"/>
+</MediaContainer>

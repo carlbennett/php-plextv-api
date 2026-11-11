@@ -27,7 +27,18 @@ class UserTest extends ApiTestCase
         $this->assertFalse($alice->getAllowTuners());
         $this->assertNull($alice->getRecommendationsPlaylistId());
         $this->assertCount(2, $alice->getServers());
-        $this->assertSame('Office', $alice->getServers()[1]->jsonSerialize()['name']);
+        $office = $alice->getServers()[1];
+        $this->assertSame('Office', $office->getName());
+        $this->assertSame(2002, $office->getId());
+        $this->assertSame(3002, $office->getServerId());
+        $this->assertSame('0f1e2d3c4b5a6978', $office->getMachineIdentifier());
+        $this->assertSame(1, $office->getNumLibraries());
+        $this->assertFalse($office->hasAllLibraries());
+        $this->assertFalse($office->isOwned());
+        $this->assertTrue($office->isPending());
+        $this->assertSame('2026-01-02T00:00:00+00:00', $office->getLastSeenAt()?->format(\DATE_ATOM));
+        $this->assertTrue($alice->getServers()[0]->hasAllLibraries());
+        $this->assertTrue($alice->getServers()[0]->isOwned());
 
         $this->assertSame(1002, $bob->getId());
         $this->assertNull($bob->getEmail());
@@ -53,7 +64,7 @@ class UserTest extends ApiTestCase
 
         $this->assertSame(1001, $json['id']);
         $this->assertSame('Living Room', $json['servers'][0]['name']);
-        $this->assertSame(1767225600, $json['servers'][0]['lastSeenAt']);
+        $this->assertSame('2026-01-01T00:00:00+00:00', $json['servers'][0]['lastSeenAt']);
         $this->assertTrue($json['servers'][0]['owned']);
         $this->assertTrue($json['servers'][1]['pending']);
     }
@@ -99,7 +110,8 @@ class UserTest extends ApiTestCase
     public static function brokenAttributeProvider(): array
     {
         return [
-            'Server missing lastSeenAt' => ['lastSeenAt="1767225600" ', '', 'Server is missing its lastSeenAt attribute'],
+            'Server missing machineIdentifier' => ['machineIdentifier="fedcba9876543210" ', '', 'Server is missing its machineIdentifier attribute'],
+            'Server with bad lastSeenAt' => ['lastSeenAt="1767225600" ', 'lastSeenAt="soon" ', 'Server has an invalid date lastSeenAt attribute'],
             'Server with non-numeric id' => ['id="2001" ', 'id="abc" ', 'Server has a non-numeric id attribute'],
             'User missing title' => ['title="Alice" ', '', 'User is missing its title attribute'],
         ];

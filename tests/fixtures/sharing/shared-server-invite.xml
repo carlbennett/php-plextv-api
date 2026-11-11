@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer friendlyName="myPlex" identifier="com.plexapp.plugins.myplex" machineIdentifier="fedcba9876543210" size="1">
+  <SharedServer id="9003" username="dave" email="dave@example.com" userID="1005" accessToken="secret-token-XYZ" name="Living Room" invitedAt="1767225600" allowSync="1" owned="0" allLibraries="0">
+    <Section id="111" key="1" title="Movies" type="movie" shared="1"/>
+  </SharedServer>
+</MediaContainer>

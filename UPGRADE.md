@@ -33,6 +33,9 @@ All classes live under `CarlBennett\PlexTvAPI\`.
 
 ### Behaviour changes
 
+- `Sharing\UserServer::jsonSerialize()` gives `lastSeenAt` as an ISO-8601 string (or null) instead of Unix seconds;
+  use `getLastSeenAt()` for a `DateTimeImmutable`.
+
 - `Auth::getForwardUrl()` throws unless `Auth::$forward_url_base` is set to an absolute `https://` URL
   (`http://` only for localhost). It no longer builds the URL from `$_SERVER['HTTP_HOST']`.
 - Requests that send `X-Plex-Token` do not follow redirects; a 3xx is reported as an unexpected response code.

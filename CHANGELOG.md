@@ -31,6 +31,14 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
   `HomeUser::switchUser($token, $uuid, $pin)` switches to a member and returns its token as a `Secret`
   (`POST /api/v2/home/users/{uuid}/switch`). The four-digit PIN is sent in the request body, and a refused switch
   (401 or 403) throws `UnauthorizedException` without retrying.
+- Sharing: `Sharing\SharedServer::getSharedServers()`, `invite()`, `update()`, and `remove()` manage who a server
+  is shared with (`/api/servers/{machineId}/shared_servers`), with `SharedSection`, `SharingSettings`, and
+  `LibrarySection::getSections()` (`GET /api/servers/{machineId}`) for the library ids to share.
+- `Sharing\ServerUser::getServerUsers($serverToken)` lists a server's users (`GET /api/v2/server/users`) using the
+  server's own Plex.tv token.
+- `Sharing\UserServer` getters: `getId()`, `getServerId()`, `getMachineIdentifier()`, `getName()`,
+  `getNumLibraries()`, `hasAllLibraries()`, `isOwned()`, `isPending()`, and `getLastSeenAt()`.
+- `HttpRequest::encodeForm()`, and JSON request bodies for an `application/json` form MIME type.
 - `Auth\Secret` holds tokens returned by the API, such as a server's access token, so that dumps, string casts,
   JSON, and serialization never reveal them; `reveal()` returns the value.
 - Every Plex.tv request sends `X-Plex-Product`, `X-Plex-Version`, `X-Plex-Platform`, `X-Plex-Platform-Version`,
@@ -54,6 +62,8 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
 - Exception messages for failed transfers no longer include curl's error text, which can echo the URL.
 - Token, PIN and password parameters are marked `#[\SensitiveParameter]`, so they do not appear in stack traces.
 - `HttpRequest` is final.
+- `Sharing\UserServer`'s JSON has `lastSeenAt` as an ISO-8601 string, and `lastSeenAt` and `numLibraries` are
+  optional.
 - Requests go through one internal helper that builds URLs from a fixed `https://plex.tv` origin, percent-encodes
   path parameters, and sends the token only in the `X-Plex-Token` header.
 - Exception messages name the method and path template (e.g. `GET /api/users: unexpected HTTP response code: 401`),

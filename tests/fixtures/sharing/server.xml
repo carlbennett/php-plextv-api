@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer friendlyName="myPlex" identifier="com.plexapp.plugins.myplex" machineIdentifier="0123456789abcdef" size="1">
+  <Server name="Living Room" address="203.0.113.10" port="32400" version="1.43.5" scheme="http" host="203.0.113.10" localAddresses="192.168.1.10" machineIdentifier="fedcba9876543210" createdAt="1577836800" updatedAt="1767225600" owned="1" synced="0">
+    <Section id="111" key="1" type="movie" title="Movies"/>
+    <Section id="112" key="2" type="show" title="TV Shows"/>
+    <Section id="113" key="3" type="artist" title="Music"/>
+  </Server>
+</MediaContainer>

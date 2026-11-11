@@ -169,7 +169,7 @@ final class HttpRequest
             }
             else
             {
-                \curl_setopt($curl, \CURLOPT_POSTFIELDS, \http_build_query($form, '', '&'));
+                \curl_setopt($curl, \CURLOPT_POSTFIELDS, self::encodeForm($form_mime_type, $form));
                 $headers[] = 'Content-Type: ' . $form_mime_type;
             }
         }
@@ -224,6 +224,22 @@ final class HttpRequest
         $return['retry_after'] = $retry_after;
 
         return $return;
+    }
+
+    /**
+     * Encodes a form body for its Content-Type: JSON for application/json (and +json types), otherwise
+     * application/x-www-form-urlencoded. Multipart bodies are encoded by curl and are not handled here.
+     *
+     * @param array<string, mixed> $form
+     * @throws \JsonException if a JSON body cannot be encoded.
+     */
+    public static function encodeForm(string $form_mime_type, #[\SensitiveParameter] array $form): string
+    {
+        $type = \strtolower(\trim(\explode(';', $form_mime_type)[0]));
+        if ($type === 'application/json' || \str_ends_with($type, '+json'))
+            return \json_encode($form, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION);
+
+        return \http_build_query($form, '', '&');
     }
 
     /**

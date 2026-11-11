@@ -89,6 +89,28 @@ final class Reply
     }
 
     /**
+     * Reads every attribute of the element the reader is positioned on, leaving the reader on that element.
+     *
+     * @return array<string, string>
+     */
+    public static function attributes(XMLReader $xml): array
+    {
+        $attributes = [];
+        if ($xml->moveToFirstAttribute())
+        {
+            do
+            {
+                $attributes[$xml->name] = $xml->value;
+            }
+            while ($xml->moveToNextAttribute());
+
+            $xml->moveToElement();
+        }
+
+        return $attributes;
+    }
+
+    /**
      * Narrows a decoded JSON value to an object.
      *
      * @return array<mixed>

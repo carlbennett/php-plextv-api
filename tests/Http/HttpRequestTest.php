@@ -98,6 +98,16 @@ class HttpRequestTest extends TestCase
         $this->assertSame(['a' => '1', 'b' => 'x y'], $echo['post']);
     }
 
+    public function testFormIsSentAsJsonWhenRequested(): void
+    {
+        $form = ['server_id' => 'abc', 'shared_server' => ['library_section_ids' => [1, 2]], 'url' => 'https://x/y'];
+        $echo = $this->echo(HttpRequest::execute(HttpRequest::METHOD_PUT, self::$server->url('/echo'), 'application/json', $form));
+
+        $this->assertSame('PUT', $echo['method']);
+        $this->assertSame('application/json', $echo['headers']['Content-Type']);
+        $this->assertSame('{"server_id":"abc","shared_server":{"library_section_ids":[1,2]},"url":"https://x/y"}', $echo['body']);
+    }
+
     public function testFormIsSentAsMultipartWhenRequested(): void
     {
         $echo = $this->echo(HttpRequest::execute(HttpRequest::METHOD_POST, self::$server->url('/echo'), 'multipart/form-data', ['a' => '1']));
