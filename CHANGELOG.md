@@ -50,6 +50,9 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
 - Public endpoints that need no token or client identifier: `Info\GeoIp::get()` (`/api/v2/geoip`),
   `Info\Feature::getFeatures()` (`/api/v2/features`), and `Info\ReleaseChannel::getReleaseChannels()`
   (`/api/v2/release_channels`).
+- `Auth\Pin`, a sign-in PIN with `getExpiresAt()`, `getExpiresIn()`, `isExpired()`, `getQr()`, `isTrusted()`, and
+  the user's token as a `Secret` once `isAuthorized()`. `Auth::createPin()` creates one, `Auth::checkPin()` and
+  `Pin::check()` poll it, and `Pin::check()` refuses to poll an expired PIN.
 - `Auth\Secret` holds tokens returned by the API, such as a server's access token, so that dumps, string casts,
   JSON, and serialization never reveal them; `reveal()` returns the value.
 - Every Plex.tv request sends `X-Plex-Product`, `X-Plex-Version`, `X-Plex-Platform`, `X-Plex-Platform-Version`,
@@ -73,6 +76,7 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
 - Exception messages for failed transfers no longer include curl's error text, which can echo the URL.
 - Token, PIN and password parameters are marked `#[\SensitiveParameter]`, so they do not appear in stack traces.
 - `HttpRequest` is final.
+- `Auth` is final.
 - A urlencoded form field holding a list is sent as repeated `name[]=value` fields (and an empty list as `name[]=`)
   instead of `name[0]=value`.
 - `Sharing\UserServer`'s JSON has `lastSeenAt` as an ISO-8601 string, and `lastSeenAt` and `numLibraries` are
@@ -91,6 +95,9 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
   query parameters.
 
 ### Removed
+- `Auth::generatePINCode()`, `Auth::verifyPINCode()`, and the four-argument `Auth::getInteractiveAuthUrl()`; use
+  `Auth::createPin()`, `Pin::check()`, and `Auth::getInteractiveAuthUrl($pin, $forwardUrl)`.
+- `Auth::PLEXTV_API_INTERACTIVE_AUTH` (now private).
 - `IMutable`, `User::allocate()` and `User::commit()` (which only threw).
 - `Auth::$client_id` and `Auth::$app_name`; use `Config::$client_id` and `Config::$product`.
 - `HttpRequest::$redirect_protocols`; use `HttpRequest::$protocols`, which now covers the first request too.

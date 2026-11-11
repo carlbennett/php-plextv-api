@@ -26,10 +26,46 @@ All classes live under `CarlBennett\PlexTvAPI\`.
 | `Auth::$app_name`           | `Config::$product`                                   |
 | `User::allocate()`          | removed; users are built by their constructor        |
 | `User::commit()`            | removed; it always threw                             |
+| `Auth::generatePINCode()`   | `Auth::createPin()`, returning a `Pin`               |
+| `Auth::verifyPINCode($id, $code)` | `Auth::checkPin($id, $code)` or `Pin::check()`, returning a `Pin` |
+| `Auth::getInteractiveAuthUrl($client_id, $code, $forward, $app)` | `Auth::getInteractiveAuthUrl($pin, $forward)` |
+| `Auth::PLEXTV_API_INTERACTIVE_AUTH` | removed (private)                            |
 | `Auth::PLEXTV_API_TOKEN_VALIDITY`, `PLEXTV_API_GENERATE_PIN`, `PLEXTV_API_CHECK_PIN`, `User::BASEURL_API_USERS` | removed; URLs are internal |
 | `HttpRequest::$redirect_protocols` | `HttpRequest::$protocols` (applies to the first request and redirects) |
 
 `Sharing\User` and `Sharing\UserServer` are `final readonly`: they cannot be extended or modified.
+
+### Signing in with a PIN
+
+The PIN functions now work with a `Auth\Pin` value object, and the identity comes from `Config`.
+
+Before (0.x):
+
+```php
+Auth::$client_id = $client_id;
+Auth::$app_name = 'My App';
+[$pin_id, $pin_code] = Auth::generatePINCode();
+$url = Auth::getInteractiveAuthUrl(Auth::$client_id, $pin_code, Auth::getForwardUrl(), Auth::$app_name);
+// later
+$token = Auth::verifyPINCode($pin_id, $pin_code); // ?string
+```
+
+After (1.0):
+
+```php
+Config::$client_id = $client_id;
+Config::$product = 'My App';
+Auth::$forward_url_base = 'https://example.com';
+$pin = Auth::createPin();
+$url = Auth::getInteractiveAuthUrl($pin, Auth::getForwardUrl());
+// store $pin->getId() and $pin->getCode(), then later
+$pin = Auth::checkPin($id, $code);          // or $pin->check(), which refuses an expired PIN
+if ($pin->isAuthorized()) {
+    $token = $pin->getAuthToken()->reveal(); // a Secret until revealed
+}
+```
+
+The PIN id is an `int`, and an unknown or expired PIN throws `NotFoundException`.
 
 ### Behaviour changes
 

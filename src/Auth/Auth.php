@@ -2,15 +2,19 @@
 
 namespace CarlBennett\PlexTvAPI\Auth;
 
+use \CarlBennett\PlexTvAPI\Config;
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
 use \CarlBennett\PlexTvAPI\Exceptions\UnauthorizedException;
-use \CarlBennett\PlexTvAPI\Exceptions\UnexpectedResponseException;
-use \CarlBennett\PlexTvAPI\Internal\Attributes;
 use \CarlBennett\PlexTvAPI\Internal\PlexRequest;
+use \CarlBennett\PlexTvAPI\Internal\Reply;
+use \CarlBennett\PlexTvAPI\Internal\Validate;
 
-class Auth
+/**
+ * Signing users in to Plex.tv with a PIN, and checking their tokens.
+ */
+final class Auth
 {
-    const PLEXTV_API_INTERACTIVE_AUTH = 'https://app.plex.tv/auth#';
+    private const string INTERACTIVE_AUTH_URL = 'https://app.plex.tv/auth#';
 
     public static string $forward_url_endpoint = '/plex/auth';
 
@@ -35,29 +39,6 @@ class Auth
     public static function generateClientId(): string
     {
         return \Ramsey\Uuid\Uuid::uuid4()->toString();
-    }
-
-    /**
-     * Requests a PIN code from the Plex.tv API. This connects to the Plex.tv API.
-     *
-     * @return array{int, string} The PIN id and code from Plex.tv.
-     * @throws PlexTvAPIException if the request fails or the reply is not a PIN.
-     * @throws \CarlBennett\PlexTvAPI\Exceptions\UnexpectedResponseException if the reply has no id or code.
-     */
-    public static function generatePINCode(): array
-    {
-        // Plex replies 201 Created
-        $json = PlexRequest::json('POST', '/api/v2/pins', null, ['strong' => 'true'], null, [200, 201]);
-        $pin = new Attributes($json, 'PIN reply');
-
-        try
-        {
-            return [$pin->int('id'), $pin->nonEmptyString('code')];
-        }
-        catch (UnexpectedResponseException $e)
-        {
-            throw new UnexpectedResponseException('PIN reply is missing its id or code', 0, $e);
-        }
     }
 
     /**
@@ -88,40 +69,58 @@ class Auth
     }
 
     /**
-     * Generate an interactive authentication url to send to an end user. Initiates the first step to getting a user access token.
+     * Requests a sign-in PIN from Plex.tv. This connects to the Plex.tv API.
      *
-     * @param string $client_id The client identification generated and stored by us.
-     * @param string $pin_code The PIN code from Auth::generatePINCode().
-     * @param string $forward_url The fully qualified url endpoint to return the user to.
-     * @param string $app_name The name of our application.
-     * @return string The fully qualified url to send the user to for authenticating with Plex.tv.
+     * POST /api/v2/pins[?strong=true]
+     *
+     * @param bool $strong Whether to request a strong (long, single-use) PIN, as the interactive sign-in page needs.
+     * @throws PlexTvAPIException if Config::$client_id is not set, the request fails, or the reply is not a PIN.
      */
-    public static function getInteractiveAuthUrl(string $client_id, #[\SensitiveParameter] string $pin_code, string $forward_url, string $app_name): string
+    public static function createPin(bool $strong = true): Pin
     {
-        $args = [
-            'clientID' => $client_id,
-            'code' => $pin_code,
-            'forwardUrl' => $forward_url,
-            'context' => ['device' => ['product' => $app_name]],
-        ];
-        return \sprintf('%s?%s', self::PLEXTV_API_INTERACTIVE_AUTH, \http_build_query($args, '', '&', \PHP_QUERY_RFC3986));
+        // Plex replies 201 Created
+        $json = PlexRequest::json('POST', '/api/v2/pins', null, $strong ? ['strong' => 'true'] : [], null, [200, 201]);
+        return new Pin(Reply::object($json, 'PIN reply'));
     }
 
     /**
-     * Verifies a PIN code returned from the user and gets the user access token. This connects to the Plex.tv API.
+     * Gets a PIN's current state, including the user's token once they have signed in. This connects to the Plex.tv
+     * API. Prefer Pin::check(), which refuses to poll an expired PIN.
      *
-     * @param string $pin_id The pin identification from storage.
-     * @param string $pin_code The PIN code from Auth::generatePINCode().
-     * @return ?string The user's access token, or null if the user has not signed in yet.
-     * @throws PlexTvAPIException if the PIN id is not numeric, or the request fails.
+     * GET /api/v2/pins/{id}?code=...
+     *
+     * @param int $id The PIN's id, from Pin::getId().
+     * @param string $code The PIN's code, from Pin::getCode().
+     * @throws \InvalidArgumentException if the id or code is malformed, before anything is sent.
+     * @throws \CarlBennett\PlexTvAPI\Exceptions\NotFoundException if the PIN is unknown or has expired.
+     * @throws PlexTvAPIException if the request fails or the reply is not a PIN.
      */
-    public static function verifyPINCode(#[\SensitiveParameter] string $pin_id, #[\SensitiveParameter] string $pin_code): ?string
+    public static function checkPin(int $id, #[\SensitiveParameter] string $code): Pin
     {
-        if (!\ctype_digit($pin_id))
-            throw new PlexTvAPIException('PIN id must be numeric');
+        $id = Validate::positiveId($id, 'the PIN id');
+        $code = Validate::identifier($code, 'the PIN code');
 
-        $json = PlexRequest::json('GET', '/api/v2/pins/{id}', null, ['code' => $pin_code], null, [200], ['id' => $pin_id]);
-        return (new Attributes($json, 'PIN reply'))->nullableString('authToken');
+        $json = PlexRequest::json('GET', '/api/v2/pins/{id}', null, ['code' => $code], null, [200], ['id' => $id]);
+        return new Pin(Reply::object($json, 'PIN reply'));
+    }
+
+    /**
+     * Builds the Plex.tv page to send a user to, to sign in with a PIN.
+     *
+     * @param Pin $pin The PIN from createPin().
+     * @param string $forwardUrl Where Plex.tv sends the user afterwards, such as getForwardUrl().
+     * @return string The fully qualified url to send the user to.
+     * @throws PlexTvAPIException if Config::$client_id is not set.
+     */
+    public static function getInteractiveAuthUrl(#[\SensitiveParameter] Pin $pin, string $forwardUrl): string
+    {
+        $args = [
+            'clientID' => Config::requireClientId(),
+            'code' => $pin->getCode(),
+            'forwardUrl' => $forwardUrl,
+            'context' => ['device' => ['product' => Config::$product]],
+        ];
+        return \sprintf('%s?%s', self::INTERACTIVE_AUTH_URL, \http_build_query($args, '', '&', \PHP_QUERY_RFC3986));
     }
 
     /**

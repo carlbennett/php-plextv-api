@@ -3,6 +3,7 @@
 namespace CarlBennett\PlexTvAPI\Tests\Auth;
 
 use \CarlBennett\PlexTvAPI\Auth\Auth;
+use \CarlBennett\PlexTvAPI\Auth\Pin;
 use \CarlBennett\PlexTvAPI\Config;
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
 use \CarlBennett\PlexTvAPI\Tests\Support\FakeTransport;
@@ -50,16 +51,26 @@ class AuthTest extends TestCase
         $this->assertNotSame($a, $b);
     }
 
-    public function testGetInteractiveAuthUrl(): void
+    public function testGetInteractiveAuthUrlMatchesTheZeroXOutput(): void
     {
-        $url = Auth::getInteractiveAuthUrl('client id', 'ABCD', 'https://example.com/plex/auth?a=1&b=2', 'My App');
+        Config::$client_id = 'client id';
+        Config::$product = 'My App';
+        $pin = new Pin(['id' => 1234, 'code' => 'ABCD']);
 
-        $this->assertSame(
-            'https://app.plex.tv/auth#?clientID=client%20id&code=ABCD'
-            . '&forwardUrl=https%3A%2F%2Fexample.com%2Fplex%2Fauth%3Fa%3D1%26b%3D2'
-            . '&context%5Bdevice%5D%5Bproduct%5D=My%20App',
-            $url
-        );
+        try
+        {
+            // the same URL that 0.x built with getInteractiveAuthUrl('client id', 'ABCD', $forward, 'My App')
+            $this->assertSame(
+                'https://app.plex.tv/auth#?clientID=client%20id&code=ABCD'
+                . '&forwardUrl=https%3A%2F%2Fexample.com%2Fplex%2Fauth%3Fa%3D1%26b%3D2'
+                . '&context%5Bdevice%5D%5Bproduct%5D=My%20App',
+                Auth::getInteractiveAuthUrl($pin, 'https://example.com/plex/auth?a=1&b=2')
+            );
+        }
+        finally
+        {
+            Config::$product = 'php-plextv-api';
+        }
     }
 
     /**
@@ -131,51 +142,6 @@ class AuthTest extends TestCase
     }
 
     /**
-     * @return array<string, array{int}>
-     */
-    public static function pinReplyCodeProvider(): array
-    {
-        return ['200 OK' => [200], '201 Created' => [201]];
-    }
-
-    #[\PHPUnit\Framework\Attributes\DataProvider('pinReplyCodeProvider')]
-    public function testGeneratePINCodePostsAndReturnsIdAndCode(int $code): void
-    {
-        $this->transport->queue($code, 'application/json; charset=utf-8', '{"id":1234,"code":"abcd"}');
-
-        $this->assertSame([1234, 'abcd'], Auth::generatePINCode());
-        $request = $this->transport->lastRequest();
-        $this->assertSame('POST', $request['method']);
-        $this->assertSame('https://plex.tv/api/v2/pins?strong=true', $request['url']);
-        $this->assertContains('X-Plex-Client-Identifier: test-client-id', $request['headers']);
-        $this->assertContains('X-Plex-Product: php-plextv-api', $request['headers']);
-    }
-
-    public function testGeneratePINCodeWithoutCodeThrows(): void
-    {
-        $this->transport->queue(201, 'application/json', '{"id":1234}');
-        $this->expectException(PlexTvAPIException::class);
-        $this->expectExceptionMessage('missing its id or code');
-        Auth::generatePINCode();
-    }
-
-    public function testGeneratePINCodeWithNonNumericIdThrows(): void
-    {
-        $this->transport->queue(201, 'application/json', '{"id":"12.5","code":"abcd"}');
-        $this->expectException(PlexTvAPIException::class);
-        $this->expectExceptionMessage('missing its id or code');
-        Auth::generatePINCode();
-    }
-
-    public function testGeneratePINCodeWithInvalidJsonThrows(): void
-    {
-        $this->transport->queue(201, 'application/json', '{"id":');
-        $this->expectException(PlexTvAPIException::class);
-        $this->expectExceptionMessage('POST /api/v2/pins: malformed JSON response');
-        Auth::generatePINCode();
-    }
-
-    /**
      * @return array<string, array{int, bool}>
      */
     public static function tokenReplyProvider(): array
@@ -241,40 +207,6 @@ class AuthTest extends TestCase
         $this->expectException(PlexTvAPIException::class);
         $this->expectExceptionMessage('unexpected HTTP response code: 500');
         Auth::verifyUserAccessToken('secret-token');
-    }
-
-    /**
-     * @return array<string, array{string, ?string}>
-     */
-    public static function pinTokenProvider(): array
-    {
-        return [
-            'signed in' => ['{"id":1234,"code":"abcd","authToken":"user-token"}', 'user-token'],
-            'not signed in yet' => ['{"id":1234,"code":"abcd","authToken":null}', null],
-        ];
-    }
-
-    #[\PHPUnit\Framework\Attributes\DataProvider('pinTokenProvider')]
-    public function testVerifyPINCode(string $body, ?string $expected): void
-    {
-        $this->transport->queue(200, 'application/json', $body);
-
-        $this->assertSame($expected, Auth::verifyPINCode('1234', 'abcd'));
-        $this->assertSame('https://plex.tv/api/v2/pins/1234?code=abcd', $this->transport->lastRequest()['url']);
-    }
-
-    public function testVerifyPINCodeRejectsNonNumericId(): void
-    {
-        try
-        {
-            Auth::verifyPINCode('../user', 'abcd');
-            $this->fail('expected an exception');
-        }
-        catch (PlexTvAPIException $e)
-        {
-            $this->assertSame('PIN id must be numeric', $e->getMessage(), 'the caller\'s input is not echoed');
-            $this->assertSame([], $this->transport->requests);
-        }
     }
 
     public function testVerifyUserAccessTokenDoesNotFollowRedirects(): void
