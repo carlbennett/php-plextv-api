@@ -158,6 +158,108 @@ class WebhooksTest extends ApiTestCase
         }
     }
 
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function moreBadUrlProvider(): array
+    {
+        return [
+            'no slashes after scheme' => ['https:hooks.example/a'],
+            'data' => ['data:text/html,<script>alert(1)</script>'],
+            'ftp' => ['ftp://hooks.example/a'],
+            'ws' => ['wss://hooks.example/a'],
+            'port out of range' => ['https://hooks.example:99999/a'],
+            'user only' => ['https://user@hooks.example/a'],
+            'tab' => ["https://hooks.example/\ta"],
+            'NUL' => ["https://hooks.example/\0"],
+            'DEL' => ["https://hooks.example/\x7F"],
+            'one past the limit' => ['https://hooks.example/' . \str_repeat('a', Webhooks::MAX_URL_LENGTH - \strlen('https://hooks.example/') + 1)],
+            'http with insecure scheme case' => ['HTTP://hooks.example/a'],
+        ];
+    }
+
+    #[DataProvider('moreBadUrlProvider')]
+    public function testMoreBadUrlsAreRejectedBeforeSending(string $url): void
+    {
+        try
+        {
+            Webhooks::set(self::TOKEN, ['https://hooks.example/ok', $url]);
+            $this->fail('expected an exception');
+        }
+        catch (\InvalidArgumentException)
+        {
+            $this->assertSame([], $this->transport->requests, 'one bad URL must stop the whole list');
+        }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function goodUrlProvider(): array
+    {
+        return [
+            'upper-case scheme' => ['HTTPS://hooks.example/a'],
+            'port' => ['https://hooks.example:8443/a'],
+            'IPv6 literal' => ['https://[2001:db8::1]/a'],
+            'query and fragment' => ['https://hooks.example/a?x=1&y=2#z'],
+            'exactly the limit' => ['https://hooks.example/' . \str_repeat('a', Webhooks::MAX_URL_LENGTH - \strlen('https://hooks.example/'))],
+        ];
+    }
+
+    #[DataProvider('goodUrlProvider')]
+    public function testGoodUrlsAreSentUnchanged(string $url): void
+    {
+        $this->assertSame($url, Webhooks::validate($url));
+
+        $this->transport->queue(204);
+        Webhooks::set(self::TOKEN, [$url]);
+        $this->assertSame(['urls' => [$url]], $this->transport->lastRequest()['form']);
+    }
+
+    public function testHttpIsRejectedByAddWithoutOptIn(): void
+    {
+        try
+        {
+            Webhooks::add(self::TOKEN, 'http://hooks.example/a');
+            $this->fail('expected an exception');
+        }
+        catch (\InvalidArgumentException $e)
+        {
+            $this->assertStringContainsString('allowInsecure', $e->getMessage());
+            $this->assertSame([], $this->transport->requests);
+        }
+
+        $this->transport->queue(200, 'application/json', '[]')->queue(204);
+        Webhooks::add(self::TOKEN, 'http://hooks.example/a', allowInsecure: true);
+        $this->assertSame('urls%5B%5D=http%3A%2F%2Fhooks.example%2Fa', $this->sentBody());
+    }
+
+    public function testRemoveEmptyUrlIsRejectedBeforeSending(): void
+    {
+        try
+        {
+            Webhooks::remove(self::TOKEN, '');
+            $this->fail('expected an exception');
+        }
+        catch (\InvalidArgumentException)
+        {
+            $this->assertSame([], $this->transport->requests);
+        }
+    }
+
+    public function testRemoveTakesOnlyTheExactUrl(): void
+    {
+        $this->transport->queue(200, 'application/json', '[{"url":"https://hooks.example/a"},{"url":"https://hooks.example/a/b"},{"url":"https://hooks.example/a?x=1"}]')->queue(204);
+        Webhooks::remove(self::TOKEN, 'https://hooks.example/a');
+        $this->assertSame(['urls' => ['https://hooks.example/a/b', 'https://hooks.example/a?x=1']], $this->transport->lastRequest()['form']);
+    }
+
+    public function testNonStringUrlIsRejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        Webhooks::set(self::TOKEN, self::untyped('["https://hooks.example/a", 1]'));
+    }
+
     public function testNonListIsRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);
