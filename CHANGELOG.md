@@ -21,6 +21,8 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
   `HttpException` (with `getStatusCode()`) with `UnauthorizedException` (401), `ForbiddenException` (403),
   `NotFoundException` (404), `GoneException` (410), and `RateLimitedException` (429, with `getRetryAfter()`).
 - `HttpRequest::expectStatus()`, and an optional context argument for it and `HttpRequest::expectReply()`.
+- `Account\Account::get($token)` reads the token's account (`GET /api/v2/user`), with its Plex Home status and
+  `Account\Subscription` (Plex Pass). The account's token in the reply is never stored.
 - Every Plex.tv request sends `X-Plex-Product`, `X-Plex-Version`, `X-Plex-Platform`, `X-Plex-Platform-Version`,
   `X-Plex-Device-Name`, and `X-Plex-Client-Identifier` headers.
 

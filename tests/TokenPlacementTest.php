@@ -2,6 +2,7 @@
 
 namespace CarlBennett\PlexTvAPI\Tests;
 
+use \CarlBennett\PlexTvAPI\Account\Account;
 use \CarlBennett\PlexTvAPI\Auth\Auth;
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
 use \CarlBennett\PlexTvAPI\Sharing\User;
@@ -22,6 +23,7 @@ class TokenPlacementTest extends ApiTestCase
     public static function tokenMethodProvider(): array
     {
         return [
+            'Account\Account::get' => [fn (#[\SensitiveParameter] string $token) => Account::get($token), 'application/json', Fixture::read('account/user.json')],
             'Auth::verifyUserAccessToken' => [fn (#[\SensitiveParameter] string $token) => Auth::verifyUserAccessToken($token), 'application/json', '{}'],
             'Sharing\User::getUsers' => [fn (#[\SensitiveParameter] string $token) => User::getUsers($token), 'application/xml', Fixture::read('sharing/users.xml')],
         ];
