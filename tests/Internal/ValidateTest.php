@@ -52,4 +52,57 @@ class ValidateTest extends TestCase
         $this->expectExceptionMessage('device id must be greater than zero');
         Validate::positiveId($value, 'device id');
     }
+
+    public function testUrlReturnsSchemeAndHost(): void
+    {
+        $this->assertSame(['url' => 'HTTPS://Example.COM/x?y#z', 'scheme' => 'https', 'host' => 'example.com'], Validate::url('HTTPS://Example.COM/x?y#z', 'the URL', ['https']));
+        $this->assertSame('::1', Validate::url('http://[::1]:8080', 'the URL', ['https'], ['http'])['host']);
+    }
+
+    /**
+     * @return array<string, array{string, list<string>, list<string>, bool, bool, bool, string}>
+     */
+    public static function badUrlProvider(): array
+    {
+        return [
+            'empty' => ['', ['https'], [], true, true, true, 'must be 1 to'],
+            'space' => ['https://a.example/ b', ['https'], [], true, true, true, 'must be 1 to'],
+            'no scheme' => ['//a.example/', ['https'], [], true, true, true, 'must be absolute'],
+            'no host' => ['https:///x', ['https'], [], true, true, true, 'must be absolute'],
+            'user info' => ['https://u@a.example/', ['https'], [], true, true, true, 'must be absolute'],
+            'wrong scheme' => ['ftp://a.example/', ['https'], [], true, true, true, 'must use https'],
+            'http off loopback' => ['http://a.example/', ['https'], ['http'], true, true, true, 'must use https (or http for localhost)'],
+            'lookalike loopback' => ['http://localhost.example/', ['https'], ['http'], true, true, true, 'must use https'],
+            'path' => ['https://a.example/x', ['https'], [], false, true, true, 'must not have a path'],
+            'query' => ['https://a.example/?x', ['https'], [], true, false, true, 'must not have a query'],
+            'fragment' => ['https://a.example/#x', ['https'], [], true, true, false, 'must not have a fragment'],
+        ];
+    }
+
+    /**
+     * @param list<string> $schemes
+     * @param list<string> $loopback
+     */
+    #[DataProvider('badUrlProvider')]
+    public function testBadUrlsAreRejected(string $url, array $schemes, array $loopback, bool $path, bool $query, bool $fragment, string $message): void
+    {
+        try
+        {
+            Validate::url($url, 'the URL', $schemes, $loopback, $path, $query, $fragment);
+            $this->fail('expected an exception');
+        }
+        catch (\InvalidArgumentException $e)
+        {
+            $this->assertStringStartsWith('the URL ' . $message, $e->getMessage());
+            if ($url !== '') $this->assertStringNotContainsString($url, $e->getMessage());
+        }
+    }
+
+    public function testUrlLengthLimit(): void
+    {
+        $url = 'https://a.example/' . \str_repeat('a', 10);
+        $this->assertSame($url, Validate::url($url, 'the URL', ['https'], maxLength: \strlen($url))['url']);
+        $this->expectException(\InvalidArgumentException::class);
+        Validate::url($url . 'a', 'the URL', ['https'], maxLength: \strlen($url));
+    }
 }

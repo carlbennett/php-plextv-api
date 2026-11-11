@@ -52,7 +52,8 @@ final class Validate
      * @param bool $allowQuery Whether a query string may be present.
      * @param bool $allowFragment Whether a fragment may be present.
      * @param int $maxLength The longest URL accepted, in bytes.
-     * @return array{scheme: string, host: string} The scheme and host, in lower case, IPv6 brackets removed.
+     * @return array{url: non-empty-string, scheme: string, host: string} The URL, and its scheme and host in lower
+     *     case with IPv6 brackets removed.
      * @throws \InvalidArgumentException if the URL is not acceptable.
      */
     public static function url(
@@ -85,7 +86,7 @@ final class Validate
             throw new \InvalidArgumentException(\sprintf('%s must not have %s', $name,
                 \implode(', ', \array_filter([$allowPath ? '' : 'a path', $allowQuery ? '' : 'a query', $allowFragment ? '' : 'a fragment']))));
 
-        return ['scheme' => $scheme, 'host' => $host];
+        return ['url' => $url, 'scheme' => $scheme, 'host' => $host];
     }
 
     /**

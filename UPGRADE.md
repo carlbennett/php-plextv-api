@@ -2,8 +2,12 @@
 
 ## Upgrading from 0.x to 1.0
 
-1.0 is a major release. Old class names are not aliased, so update every reference below. Catching
-`Exceptions\PlexTvAPIException` still catches every error the library throws.
+1.0 is a major release. Old class names are not aliased, so update every reference below.
+
+Catching `Exceptions\PlexTvAPIException` still catches every failed request and every unusable reply. Invalid
+arguments, however, now throw PHP's `\InvalidArgumentException` before anything is sent, as they are mistakes in
+the calling code rather than failures to handle at run time. That includes cases that threw `PlexTvAPIException`
+in 0.x, such as a malformed PIN id. See [Exceptions](#exceptions).
 
 ### Renamed classes
 
@@ -85,11 +89,13 @@ The PIN id is an `int`, and an unknown or expired PIN throws `NotFoundException`
 - Tokens that the API returns (a PIN's token, a switched Plex Home user's token, a server's access token, a claim
   token) are `Auth\Secret` objects; call `reveal()` where the token is actually sent.
 - Every request that sends a token requires `Config::$client_id`, including `Sharing\User::getUsers()`.
+- Invalid arguments throw `\InvalidArgumentException` instead of `PlexTvAPIException`; see Exceptions below.
+- `Auth::verifyUserAccessToken('')` returns false without a request, as an empty token cannot be valid.
 
 ### Exceptions
 
-Every exception still extends `Exceptions\PlexTvAPIException`, so existing `catch` blocks keep working. To handle
-specific failures, catch the subclasses:
+Every exception for a failed request or an unusable reply still extends `Exceptions\PlexTvAPIException`, so
+existing `catch` blocks keep working for those. To handle specific failures, catch the subclasses:
 
 ```
 PlexTvAPIException
@@ -102,6 +108,12 @@ PlexTvAPIException
     ├── GoneException             410
     └── RateLimitedException      429, getRetryAfter()
 ```
+
+Arguments are checked before any request, and a bad one throws `\InvalidArgumentException` (not a
+`PlexTvAPIException`): for example an empty or malformed machine identifier, a zero or negative id, a malformed PIN
+code or Plex Home PIN, an unsafe webhook or forward URL, an empty library section list, or text that is not UTF-8.
+Its message names the argument, never its value. Wrap calls with untrusted input in
+`catch (\InvalidArgumentException)` as well.
 
 Messages changed: they now start with the request, such as `GET /api/users: unexpected HTTP response code: 401`,
 and `User::getUsers()` no longer says "access unauthorized"; catch `UnauthorizedException` instead.

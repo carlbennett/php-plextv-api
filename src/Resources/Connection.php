@@ -4,6 +4,7 @@ namespace CarlBennett\PlexTvAPI\Resources;
 
 use \CarlBennett\PlexTvAPI\Exceptions\UnexpectedResponseException;
 use \CarlBennett\PlexTvAPI\Internal\Attributes;
+use \CarlBennett\PlexTvAPI\Internal\Validate;
 
 /**
  * One way to reach a Resource, such as a local or remote address of a Plex Media Server.
@@ -41,16 +42,19 @@ final readonly class Connection implements \JsonSerializable
         $this->protocol = \strtolower($attributes->nonEmptyString('protocol'));
         $this->uri = $attributes->nonEmptyString('uri');
 
-        $parts = \preg_match('/[\x00-\x20\x7F]/', $this->uri) === 0 ? \parse_url($this->uri) : false;
-        $scheme = \strtolower($parts['scheme'] ?? '');
-        if ($parts === false || !\in_array($scheme, ['http', 'https'], true) || ($parts['host'] ?? '') === ''
-            || isset($parts['user']) || isset($parts['pass']))
+        try
+        {
+            $uri = Validate::url($this->uri, 'the connection uri', ['http', 'https']);
+        }
+        catch (\InvalidArgumentException)
+        {
             throw new UnexpectedResponseException('Connection has an unsafe uri attribute');
+        }
 
-        if ($scheme !== $this->protocol)
+        if ($uri['scheme'] !== $this->protocol)
             throw new UnexpectedResponseException('Connection has a protocol attribute that does not match its uri');
 
-        $this->privateAddress = self::isPrivateHost($parts['host']);
+        $this->privateAddress = self::isPrivateHost($uri['host']);
     }
 
     /**

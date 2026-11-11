@@ -25,9 +25,6 @@ final class PlexRequest
     /** The origin of the Plex.tv API. */
     private const string ORIGIN = 'https://plex.tv';
 
-    /** Hosts that Config::$base_url may point at instead of ORIGIN, for tests. */
-    private const array LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '::1'];
-
     private function __construct() {}
 
     /**
@@ -211,13 +208,15 @@ final class PlexRequest
         $base = \rtrim(Config::$base_url, '/');
         if ($base === self::ORIGIN) return $base;
 
-        $parts = \parse_url($base);
-        $scheme = \strtolower($parts['scheme'] ?? '');
-        $host = \strtolower(\trim($parts['host'] ?? '', '[]'));
-
-        if ($parts === false || !\in_array($scheme, ['http', 'https'], true) || !\in_array($host, self::LOOPBACK_HOSTS, true)
-            || isset($parts['user']) || isset($parts['pass']) || isset($parts['path']) || isset($parts['query']) || isset($parts['fragment']))
+        try
+        {
+            // tests may point it at a local server, over http or https, and nothing else
+            Validate::url($base, 'Config::$base_url', [], ['http', 'https'], allowPath: false, allowQuery: false, allowFragment: false);
+        }
+        catch (\InvalidArgumentException)
+        {
             throw new PlexTvAPIException(\sprintf('Config::$base_url must be %s, or a loopback address for tests', self::ORIGIN));
+        }
 
         return $base;
     }

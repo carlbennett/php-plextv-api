@@ -7,6 +7,7 @@ use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
 use \CarlBennett\PlexTvAPI\Exceptions\UnexpectedResponseException;
 use \CarlBennett\PlexTvAPI\Internal\Attributes;
 use \CarlBennett\PlexTvAPI\Internal\PlexRequest;
+use \CarlBennett\PlexTvAPI\Internal\Validate;
 
 /**
  * The account's webhooks: URLs that Plex Media Servers POST playback and library events to. Webhooks need Plex Pass;
@@ -14,6 +15,9 @@ use \CarlBennett\PlexTvAPI\Internal\PlexRequest;
  *
  * Plex sends account and server details to these URLs, so new URLs must use https unless the caller explicitly
  * allows plain http.
+ *
+ * Plex.tv only replaces the whole list, so add() and remove() read it, change it, and write it back. Two changes
+ * made at the same time can overwrite each other, so one is lost; serialize changes per account if that matters.
  */
 final class Webhooks
 {
@@ -144,20 +148,18 @@ final class Webhooks
      */
     public static function validate(#[\SensitiveParameter] string $url, bool $allowInsecure = false): string
     {
-        if ($url === '' || \strlen($url) > self::MAX_URL_LENGTH || \preg_match('/[\x00-\x20\x7F]/', $url) === 1)
-            throw new \InvalidArgumentException(\sprintf('a webhook URL must be 1 to %d characters without spaces or control characters', self::MAX_URL_LENGTH));
+        $schemes = $allowInsecure ? ['https', 'http'] : ['https'];
+        try
+        {
+            return Validate::url($url, 'a webhook URL', $schemes, maxLength: self::MAX_URL_LENGTH)['url'];
+        }
+        catch (\InvalidArgumentException $e)
+        {
+            if (!$allowInsecure && \strtolower((string) \parse_url($url, \PHP_URL_SCHEME)) === 'http')
+                throw new \InvalidArgumentException('a webhook URL must use https; pass allowInsecure: true to accept http');
 
-        $parts = \parse_url($url);
-        $scheme = \strtolower($parts['scheme'] ?? '');
-        if ($parts === false || ($parts['host'] ?? '') === '' || isset($parts['user']) || isset($parts['pass']))
-            throw new \InvalidArgumentException('a webhook URL must be absolute, with a host and no credentials');
-
-        if ($scheme !== 'https' && !($scheme === 'http' && $allowInsecure))
-            throw new \InvalidArgumentException($scheme === 'http'
-                ? 'a webhook URL must use https; pass allowInsecure: true to accept http'
-                : 'a webhook URL must use https');
-
-        return $url;
+            throw $e;
+        }
     }
 
     /**

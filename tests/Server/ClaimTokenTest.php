@@ -160,7 +160,8 @@ class ClaimTokenTest extends ApiTestCase
     #[DataProvider('malformedClaimProvider')]
     public function testConstructorRejectsMalformedTokens(string $token): void
     {
-        $this->expectException(UnexpectedResponseException::class);
+        // the constructor checks a caller's value; get() reports the same problem in a reply as UnexpectedResponseException
+        $this->expectException(\InvalidArgumentException::class);
         new ClaimToken(new \CarlBennett\PlexTvAPI\Auth\Secret($token), self::at('2026-11-11T12:04:00Z'));
     }
 

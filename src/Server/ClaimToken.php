@@ -31,11 +31,12 @@ final readonly class ClaimToken implements \JsonSerializable
     /**
      * @param Secret $token The claim token.
      * @param \DateTimeImmutable $expiresAt When it expires.
+     * @throws \InvalidArgumentException if the token is not a well-formed claim token.
      */
     public function __construct(#[\SensitiveParameter] Secret $token, \DateTimeImmutable $expiresAt)
     {
         if (\preg_match('/^claim-[A-Za-z0-9_-]+\z/', $token->reveal()) !== 1)
-            throw new UnexpectedResponseException('ClaimToken has a malformed token attribute');
+            throw new \InvalidArgumentException('a claim token must be "claim-" followed by letters, digits, "_", or "-"');
 
         $this->token = $token;
         $this->expiresAt = $expiresAt->setTimezone(new \DateTimeZone('UTC'));
@@ -71,7 +72,14 @@ final readonly class ClaimToken implements \JsonSerializable
         $latest = $now->modify(\sprintf('+%d seconds', self::MAX_LIFETIME));
         if ($expiresAt > $latest) $expiresAt = $latest;
 
-        return new self(new Secret($claim), $expiresAt);
+        try
+        {
+            return new self(new Secret($claim), $expiresAt);
+        }
+        catch (\InvalidArgumentException)
+        {
+            throw new UnexpectedResponseException('ClaimToken has a malformed token attribute');
+        }
     }
 
     public function getExpiresAt(): \DateTimeImmutable

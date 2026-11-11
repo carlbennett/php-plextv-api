@@ -89,6 +89,8 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
   follow redirects, and the query is redacted in `Reply['url']`. `HttpRequest::$handler` receives it as a sixth
   argument.
 - `Auth` and `HttpRequest` are final.
+- Invalid arguments throw `\InvalidArgumentException` before anything is sent, including some that threw
+  `PlexTvAPIException` in 0.x (such as a malformed PIN id).
 - A urlencoded form field holding a list is sent as repeated `name[]=value` fields (and an empty list as `name[]=`)
   instead of `name[0]=value`.
 - `Sharing\UserServer`'s JSON has `lastSeenAt` as an ISO-8601 string, and `lastSeenAt` and `numLibraries` are

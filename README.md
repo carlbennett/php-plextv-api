@@ -90,7 +90,9 @@ foreach (Resource::getServers($token) as $server) {
 `getBestConnection()` makes no network request. It prefers direct over relay
 connections, local connections when you share the server's public address,
 https, and IPv4. Plain http is never returned unless you pass
-`allowInsecure: true`; pass `allowRelay: false` to leave relays out.
+`allowInsecure: true`; pass `allowRelay: false` to leave relays out. For a
+server you do not own, loopback, private, and link-local addresses are left out
+unless you pass `allowPrivateAddresses: true`.
 
 ### Plex Home
 
@@ -123,6 +125,9 @@ SharedServer::update($token, $machine_id, $share->getId(), SharedServer::ALL_LIB
 SharedServer::remove($token, $machine_id, $share->getId());     // irreversible
 ```
 
+An empty list of section ids is rejected rather than taken to mean every
+library; pass `SharedServer::ALL_LIBRARIES` to share everything.
+
 ### Webhooks
 
 ```php
@@ -133,6 +138,11 @@ Webhooks::add($token, 'https://example.com/plex-webhook'); // needs Plex Pass, e
 
 Webhook URLs must use https unless you pass `allowInsecure: true`, because Plex
 sends account and server details to them.
+
+Plex.tv only lets the whole list be replaced, so `add()` and `remove()` read the
+list, change it, and write it back. Two changes made at the same time can
+overwrite each other and lose one; serialize webhook changes for an account if
+that matters. `remove()` of a URL the account does not have sends nothing.
 
 ## API coverage
 
@@ -174,7 +184,9 @@ PlexTvAPIException
 ```
 
 Invalid arguments, such as a malformed machine identifier or a zero id, throw
-`InvalidArgumentException` before anything is sent.
+PHP's `\InvalidArgumentException` before anything is sent. They are not
+`PlexTvAPIException`s, because they are mistakes in the calling code; wrap calls
+that take untrusted input in `catch (\InvalidArgumentException)` too.
 
 ## Security
 
@@ -185,9 +197,20 @@ Invalid arguments, such as a malformed machine identifier or a zero id, throw
   cannot be serialized. Call `reveal()` only where the token is sent.
 - Requests use https only, verify TLS, time out, cap reply bodies at 8 MiB, and
   never follow a redirect while carrying a token.
-- XML with a DOCTYPE is rejected, and JSON is decoded with a depth limit.
+- XML with a DOCTYPE or in an encoding other than UTF-8 is rejected, and JSON is
+  decoded with a depth limit.
 - `jsonSerialize()` never includes a token, but may include email addresses,
   which are personal data.
+- A PIN's code (and its QR URL, which contains it) is enough to collect the
+  user's token until the PIN expires: it is left out of the PIN's JSON and
+  dumps, and you should keep it out of logs too.
+- `getBestConnection()` leaves out loopback, private, and link-local addresses
+  for servers shared with the account, as their owner chooses the addresses.
+  Pass `allowPrivateAddresses: true` only if you trust them. Host names other
+  than plex.direct ones are not resolved, so they can still lead to a private
+  address.
+- `HttpRequest::$handler` replaces the transport and with it every protection
+  above; it exists for tests and must never be set in production.
 
 ## Upgrading from 0.x
 
