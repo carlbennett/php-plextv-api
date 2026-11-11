@@ -43,6 +43,8 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
   `Device::delete($token, $id)` signs one out (`DELETE /api/v2/devices/{id}`).
 - `Account\Webhooks::get()`, `set()`, `add()`, and `remove()` manage the account's webhooks
   (`/api/v2/user/webhooks`, Plex Pass). New URLs must be https unless `allowInsecure: true` is passed.
+- `Server\ClaimToken::get($token)` gets a token to claim a new server (`GET /api/claim/token.json`), held as a
+  `Secret` with `getExpiresAt()` and `isExpired()`.
 - `Auth\Secret` holds tokens returned by the API, such as a server's access token, so that dumps, string casts,
   JSON, and serialization never reveal them; `reveal()` returns the value.
 - Every Plex.tv request sends `X-Plex-Product`, `X-Plex-Version`, `X-Plex-Platform`, `X-Plex-Platform-Version`,

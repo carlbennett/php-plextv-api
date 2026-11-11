@@ -9,6 +9,7 @@ use \CarlBennett\PlexTvAPI\Devices\Device;
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
 use \CarlBennett\PlexTvAPI\Home\HomeUser;
 use \CarlBennett\PlexTvAPI\Resources\Resource;
+use \CarlBennett\PlexTvAPI\Server\ClaimToken;
 use \CarlBennett\PlexTvAPI\Sharing\LibrarySection;
 use \CarlBennett\PlexTvAPI\Sharing\ServerUser;
 use \CarlBennett\PlexTvAPI\Sharing\SharedServer;
@@ -42,6 +43,7 @@ class TokenPlacementTest extends ApiTestCase
             'Home\HomeUser::switchUser' => [fn (#[\SensitiveParameter] string $token) => HomeUser::switchUser($token, 'bbbbbbbbbbbbbbbb', '4821'), 'application/json', Fixture::read('home/switch.json')],
             'Resources\Resource::getResources' => [fn (#[\SensitiveParameter] string $token) => Resource::getResources($token), 'application/json', Fixture::read('resources/resources.json')],
             'Resources\Resource::getServers' => [fn (#[\SensitiveParameter] string $token) => Resource::getServers($token), 'application/json', Fixture::read('resources/resources.json')],
+            'Server\ClaimToken::get' => [fn (#[\SensitiveParameter] string $token) => ClaimToken::get($token), 'application/json', '{"token":"claim-abc"}'],
             'Sharing\LibrarySection::getSections' => [fn (#[\SensitiveParameter] string $token) => LibrarySection::getSections($token, 'abc'), 'application/xml', Fixture::read('sharing/server.xml')],
             'Sharing\ServerUser::getServerUsers' => [fn (#[\SensitiveParameter] string $token) => ServerUser::getServerUsers($token), 'application/json', Fixture::read('sharing/server-users.json')],
             'Sharing\SharedServer::getSharedServers' => [fn (#[\SensitiveParameter] string $token) => SharedServer::getSharedServers($token, 'abc'), 'application/xml', Fixture::read('sharing/shared-servers.xml')],
