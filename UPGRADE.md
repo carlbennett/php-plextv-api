@@ -26,6 +26,7 @@ All classes live under `CarlBennett\PlexTvAPI\`.
 | `Auth::$app_name`           | `Config::$product`                                   |
 | `User::allocate()`          | removed; users are built by their constructor        |
 | `User::commit()`            | removed; it always threw                             |
+| `Auth::PLEXTV_API_TOKEN_VALIDITY`, `PLEXTV_API_GENERATE_PIN`, `PLEXTV_API_CHECK_PIN`, `User::BASEURL_API_USERS` | removed; URLs are internal |
 | `HttpRequest::$redirect_protocols` | `HttpRequest::$protocols` (applies to the first request and redirects) |
 
 `Sharing\User` and `Sharing\UserServer` are `final readonly`: they cannot be extended or modified.
@@ -40,3 +41,25 @@ All classes live under `CarlBennett\PlexTvAPI\`.
   `CURLE_FILESIZE_EXCEEDED`.
 - `X-Plex-Token` and other credential headers appear as `[redacted]` in `Reply['sent_headers']`.
 - A replacement `HttpRequest::$handler` must also return `error_code` in its reply.
+- A replacement `HttpRequest::$handler` must also return `retry_after` (seconds, or null).
+- Every request that sends a token requires `Config::$client_id`, including `Sharing\User::getUsers()`.
+
+### Exceptions
+
+Every exception still extends `Exceptions\PlexTvAPIException`, so existing `catch` blocks keep working. To handle
+specific failures, catch the subclasses:
+
+```
+PlexTvAPIException
+├── TransportException            connection failed, timed out, or reply too large
+├── UnexpectedResponseException   wrong Content-Type, bad JSON or XML, missing or invalid field
+└── HttpException                 getStatusCode()
+    ├── UnauthorizedException     401
+    ├── ForbiddenException        403
+    ├── NotFoundException         404
+    ├── GoneException             410
+    └── RateLimitedException      429, getRetryAfter()
+```
+
+Messages changed: they now start with the request, such as `GET /api/users: unexpected HTTP response code: 401`,
+and `User::getUsers()` no longer says "access unauthorized"; catch `UnauthorizedException` instead.

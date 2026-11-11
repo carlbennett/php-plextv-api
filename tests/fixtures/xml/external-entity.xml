@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/hostname">]>
+<MediaContainer><User id="1" title="&e;" thumb="" filterAll="" filterMovies="" filterMusic="" filterPhotos="" filterTelevision=""/></MediaContainer>

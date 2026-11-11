@@ -30,6 +30,12 @@ final class Config
     /** The name of the device your app runs on (X-Plex-Device-Name). When null, Config::$product is used. */
     public static ?string $device_name = null;
 
+    /**
+     * Where Plex.tv requests are sent. Only meant to be changed by tests: it must be https://plex.tv, or an http or
+     * https URL of localhost, 127.0.0.1, or [::1]. Any other value makes requests throw before anything is sent.
+     */
+    public static string $base_url = 'https://plex.tv';
+
     private function __construct() {}
 
     /**

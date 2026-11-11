@@ -3,25 +3,14 @@
 namespace CarlBennett\PlexTvAPI\Tests\Sharing;
 
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
+use \CarlBennett\PlexTvAPI\Exceptions\UnauthorizedException;
+use \CarlBennett\PlexTvAPI\Exceptions\UnexpectedResponseException;
 use \CarlBennett\PlexTvAPI\Sharing\User;
-use \CarlBennett\PlexTvAPI\Tests\Support\FakeTransport;
+use \CarlBennett\PlexTvAPI\Tests\Support\ApiTestCase;
 use \CarlBennett\PlexTvAPI\Tests\Support\Fixture;
-use \PHPUnit\Framework\TestCase;
 
-class UserTest extends TestCase
+class UserTest extends ApiTestCase
 {
-    private FakeTransport $transport;
-
-    protected function setUp(): void
-    {
-        $this->transport = FakeTransport::install();
-    }
-
-    protected function tearDown(): void
-    {
-        FakeTransport::uninstall();
-    }
-
     public function testGetUsersParsesUsersAndServers(): void
     {
         $this->transport->queue(200, 'application/xml; charset=utf-8', Fixture::read('sharing/users.xml'));
@@ -53,10 +42,8 @@ class UserTest extends TestCase
         $this->transport->queue(200, 'application/xml; charset=utf-8', Fixture::read('sharing/users.xml'));
         User::getUsers('secret-token');
 
-        $request = $this->transport->lastRequest();
-        $this->assertStringStartsWith('https://plex.tv/api/users?', $request['url']);
-        $this->assertStringNotContainsString('secret-token', $request['url']);
-        $this->assertContains('X-Plex-Token: secret-token', $request['headers']);
+        $this->assertRequest('GET', '/api/users', ['X-Plex-Language' => 'en'], 'secret-token');
+        $this->assertSame('application/xml', self::header($this->transport->lastRequest(), 'Accept'));
     }
 
     public function testJsonSerializeIncludesServers(): void
@@ -76,16 +63,16 @@ class UserTest extends TestCase
         $xml = Fixture::read('sharing/users.xml');
         $this->transport->queue(200, 'application/xml; charset=utf-8', \substr($xml, 0, (int) (\strlen($xml) / 2)));
 
-        $this->expectException(PlexTvAPIException::class);
-        $this->expectExceptionMessage('malformed XML response');
+        $this->expectException(UnexpectedResponseException::class);
+        $this->expectExceptionMessage('GET /api/users: malformed XML response');
         User::getUsers('secret-token');
     }
 
     public function testGetUsersUnauthorizedThrows(): void
     {
         $this->transport->queue(401, 'text/html', 'Unauthorized');
-        $this->expectException(PlexTvAPIException::class);
-        $this->expectExceptionMessage('access unauthorized');
+        $this->expectException(UnauthorizedException::class);
+        $this->expectExceptionMessage('GET /api/users: unexpected HTTP response code: 401');
         User::getUsers('secret-token');
     }
 
@@ -130,5 +117,53 @@ class UserTest extends TestCase
         $this->expectException(PlexTvAPIException::class);
         $this->expectExceptionMessage($message);
         User::getUsers('secret-token');
+    }
+
+    public function testGetUsersRejectsDoctype(): void
+    {
+        $this->transport->queue(200, 'application/xml', Fixture::read('xml/external-entity.xml'));
+
+        try
+        {
+            User::getUsers('secret-token');
+            $this->fail('expected an exception');
+        }
+        catch (UnexpectedResponseException $e)
+        {
+            $this->assertStringContainsString('must not have a DOCTYPE', $e->getMessage());
+            $hostname = \trim((string) @\file_get_contents('/etc/hostname'));
+            if ($hostname !== '') $this->assertStringNotContainsString($hostname, (string) $e);
+        }
+    }
+
+    public function testGetUsersRejectsEntityExpansion(): void
+    {
+        $this->transport->queue(200, 'application/xml', Fixture::read('xml/billion-laughs.xml'));
+        $this->expectException(UnexpectedResponseException::class);
+        $this->expectExceptionMessage('must not have a DOCTYPE');
+        User::getUsers('secret-token');
+    }
+
+    public function testGetUsersRejectsJson(): void
+    {
+        $this->transport->queue(200, 'application/json', '[]');
+        $this->expectException(UnexpectedResponseException::class);
+        $this->expectExceptionMessage('unexpected MIME-type returned: application/json');
+        User::getUsers('secret-token');
+    }
+
+    public function testGetUsersRequiresClientId(): void
+    {
+        \CarlBennett\PlexTvAPI\Config::$client_id = null;
+        try
+        {
+            User::getUsers('secret-token');
+            $this->fail('expected an exception');
+        }
+        catch (PlexTvAPIException $e)
+        {
+            $this->assertStringContainsString('Config::$client_id must be set', $e->getMessage());
+            $this->assertSame([], $this->transport->requests);
+        }
     }
 }

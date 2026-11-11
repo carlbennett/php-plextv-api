@@ -15,7 +15,14 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
 - Composer branch alias `dev-main` => `1.x-dev`.
 - `HttpRequest::$max_response_bytes` (default 8 MiB) caps reply bodies, chunked or not.
 - `HttpRequest::$ca_bundle` sets a CA bundle for TLS verification.
-- `Reply['error_code']` holds the curl error code of a failed transfer.
+- `Reply['error_code']` holds the curl error code of a failed transfer, and `Reply['retry_after']` the seconds
+  from a `Retry-After` header.
+- Typed exceptions, all extending `PlexTvAPIException`: `TransportException`, `UnexpectedResponseException`, and
+  `HttpException` (with `getStatusCode()`) with `UnauthorizedException` (401), `ForbiddenException` (403),
+  `NotFoundException` (404), `GoneException` (410), and `RateLimitedException` (429, with `getRetryAfter()`).
+- `HttpRequest::expectStatus()`, and an optional context argument for it and `HttpRequest::expectReply()`.
+- Every Plex.tv request sends `X-Plex-Product`, `X-Plex-Version`, `X-Plex-Platform`, `X-Plex-Platform-Version`,
+  `X-Plex-Device-Name`, and `X-Plex-Client-Identifier` headers.
 
 ### Changed
 - Classes moved into sub-namespaces: `Auth\Auth`, `Http\HttpRequest`, `Internal\Attributes`, `Sharing\User`,
@@ -35,12 +42,26 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
 - Exception messages for failed transfers no longer include curl's error text, which can echo the URL.
 - Token, PIN and password parameters are marked `#[\SensitiveParameter]`, so they do not appear in stack traces.
 - `HttpRequest` is final.
+- Requests go through one internal helper that builds URLs from a fixed `https://plex.tv` origin, percent-encodes
+  path parameters, and sends the token only in the `X-Plex-Token` header.
+- Exception messages name the method and path template (e.g. `GET /api/users: unexpected HTTP response code: 401`),
+  never the full URL, headers, or body.
+- JSON replies are decoded with a depth limit of 64 and big integers kept as strings; XML replies with a DOCTYPE
+  are rejected, and libxml may not use the network.
+- Reply fields are validated strictly: flags must be true, false, 0, 1, "0", or "1", and whole numbers must not be
+  floats, padded, or out of range.
+- `Sharing\User::getUsers()` throws `UnauthorizedException` for a rejected token, and requires
+  `Config::$client_id` like every other request that sends a token.
+- `Auth::generatePINCode()` and `Auth::verifyPINCode()` send the client identifier and product as headers instead of
+  query parameters.
 
 ### Removed
 - `IMutable`, `User::allocate()` and `User::commit()` (which only threw).
 - `Auth::$client_id` and `Auth::$app_name`; use `Config::$client_id` and `Config::$product`.
 - `HttpRequest::$redirect_protocols`; use `HttpRequest::$protocols`, which now covers the first request too.
 - `Auth::getForwardUrl()` no longer falls back to the request's `Host` header.
+- `Auth::PLEXTV_API_TOKEN_VALIDITY`, `Auth::PLEXTV_API_GENERATE_PIN`, `Auth::PLEXTV_API_CHECK_PIN`, and
+  `User::BASEURL_API_USERS`.
 
 ## [0.1.0] - 2026-11-03
 - Hardened the HTTP transport, sent tokens in headers, validated API attributes, added tests, PHPStan and CI.

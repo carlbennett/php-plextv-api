@@ -3,7 +3,9 @@
 namespace CarlBennett\PlexTvAPI\Http;
 
 use \CarlBennett\PlexTvAPI\Config;
-use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
+use \CarlBennett\PlexTvAPI\Exceptions\HttpException;
+use \CarlBennett\PlexTvAPI\Exceptions\TransportException;
+use \CarlBennett\PlexTvAPI\Exceptions\UnexpectedResponseException;
 
 /**
  * A small curl wrapper with safe defaults for talking to Plex.tv.
@@ -13,8 +15,8 @@ use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
  * Requests that carry a credential header (X-Plex-Token, Authorization, Cookie) never follow redirects, so the
  * credential cannot be forwarded to another host; their 3xx replies are returned as they are.
  *
- * @phpstan-type Reply array{sent_headers: list<string>, reply: string|false, error: string, error_code: int, url: string, reply_http_code: int, reply_mime_type: ?string}
- * @phpstan-type SuccessReply array{sent_headers: list<string>, reply: non-empty-string, error: string, error_code: int, url: string, reply_http_code: int, reply_mime_type: string}
+ * @phpstan-type Reply array{sent_headers: list<string>, reply: string|false, error: string, error_code: int, url: string, reply_http_code: int, reply_mime_type: ?string, retry_after: ?int}
+ * @phpstan-type SuccessReply array{sent_headers: list<string>, reply: non-empty-string, error: string, error_code: int, url: string, reply_http_code: int, reply_mime_type: string, retry_after: ?int}
  */
 final class HttpRequest
 {
@@ -191,6 +193,16 @@ final class HttpRequest
             return $length;
         });
 
+        $retry_after = null;
+        \curl_setopt($curl, \CURLOPT_HEADERFUNCTION, function ($curl, string $line) use (&$retry_after): int {
+            if (\str_starts_with($line, 'HTTP/'))
+                $retry_after = null; // the status line of another reply, after a redirect
+            else if (\stripos($line, 'Retry-After:') === 0)
+                $retry_after = self::parseRetryAfter(\substr($line, \strlen('Retry-After:')));
+
+            return \strlen($line);
+        });
+
         $ok = \curl_exec($curl);
         $error_code = \curl_errno($curl);
         if ($too_large || $error_code === \CURLE_FILESIZE_EXCEEDED)
@@ -209,8 +221,24 @@ final class HttpRequest
         $return['reply_http_code'] = \curl_getinfo($curl, \CURLINFO_RESPONSE_CODE);
         $mime_type = \curl_getinfo($curl, \CURLINFO_CONTENT_TYPE); // false, not null, when the transfer failed
         $return['reply_mime_type'] = \is_string($mime_type) ? $mime_type : null;
+        $return['retry_after'] = $retry_after;
 
         return $return;
+    }
+
+    /**
+     * Parses a Retry-After header value: either seconds, or an HTTP date.
+     *
+     * @return ?int The seconds to wait, zero or more, or null if the value is not understood.
+     */
+    public static function parseRetryAfter(string $value): ?int
+    {
+        $value = \trim($value);
+        if (\preg_match('/^\d{1,9}$/', $value) === 1) return (int) $value;
+        if (\preg_match('/^\d+$/', $value) === 1) return 999999999;
+
+        $date = \DateTimeImmutable::createFromFormat('D, d M Y H:i:s \G\M\T', $value, new \DateTimeZone('UTC'));
+        return $date === false ? null : \max(0, $date->getTimestamp() - \time());
     }
 
     /**
@@ -296,34 +324,62 @@ final class HttpRequest
     }
 
     /**
+     * Checks that a reply from execute() completed with one of the expected HTTP status codes.
+     *
+     * @param Reply $reply The array returned by execute().
+     * @param list<int> $http_codes The HTTP response codes that count as success.
+     * @param string $context Names the request in messages, such as "GET /api/v2/user"; never include secrets.
+     * @throws TransportException if the request did not complete.
+     * @throws HttpException (or the subclass for the status code) if the status code is not expected.
+     */
+    public static function expectStatus(array $reply, array $http_codes = [200], string $context = ''): void
+    {
+        $prefix = $context !== '' ? $context . ': ' : '';
+
+        if ($reply['reply'] === false)
+        {
+            // curl_error() text can echo the URL, so report the generic description of the error code instead
+            throw new TransportException(\sprintf('%sHTTP request failed: %s', $prefix, $reply['error_code'] > 0 ? \curl_strerror($reply['error_code']) : 'unknown error'));
+        }
+
+        if (!\in_array($reply['reply_http_code'], $http_codes, true))
+        {
+            throw HttpException::fromStatus(
+                $reply['reply_http_code'],
+                $reply['retry_after'],
+                \sprintf('%sunexpected HTTP response code: %d', $prefix, $reply['reply_http_code'])
+            );
+        }
+    }
+
+    /**
      * Checks that a reply from execute() succeeded with a non-empty body of the expected MIME-type.
      *
      * @param Reply $reply The array returned by execute().
      * @param string $mime_type The expected MIME-type, such as "application/json".
      * @param list<int> $http_codes The HTTP response codes that count as success.
+     * @param string $context Names the request in messages, such as "GET /api/v2/user"; never include secrets.
      * @return string The charset given in the Content-Type header, or an empty string if none.
-     * @throws PlexTvAPIException if the request failed or the reply is not what was expected.
+     * @throws TransportException if the request did not complete.
+     * @throws HttpException (or the subclass for the status code) if the status code is not expected.
+     * @throws UnexpectedResponseException if the body is empty or not of the expected MIME-type.
      * @phpstan-assert SuccessReply $reply
      */
-    public static function expectReply(array $reply, string $mime_type, array $http_codes = [200]): string
+    public static function expectReply(array $reply, string $mime_type, array $http_codes = [200], string $context = ''): string
     {
-        if ($reply['reply'] === false)
-            // curl_error() text can echo the URL, so report the generic description of the error code instead
-            throw new PlexTvAPIException(\sprintf('HTTP request failed: %s', $reply['error_code'] > 0 ? \curl_strerror($reply['error_code']) : 'unknown error'));
+        self::expectStatus($reply, $http_codes, $context);
+        $prefix = $context !== '' ? $context . ': ' : '';
 
-        if (!\in_array($reply['reply_http_code'], $http_codes, true))
-            throw new PlexTvAPIException(\sprintf('unexpected HTTP response code: %d', $reply['reply_http_code']));
-
-        if (empty($reply['reply']))
-            throw new PlexTvAPIException('empty HTTP response');
+        if ($reply['reply'] === false || $reply['reply'] === '')
+            throw new UnexpectedResponseException($prefix . 'empty HTTP response');
 
         $params = \explode(';', (string) $reply['reply_mime_type']);
         $reply_mime_type = \strtolower(\trim(\array_shift($params)));
         if ($reply_mime_type === '')
-            throw new PlexTvAPIException('HTTP response has no Content-Type');
+            throw new UnexpectedResponseException($prefix . 'HTTP response has no Content-Type');
 
         if ($reply_mime_type !== \strtolower($mime_type))
-            throw new PlexTvAPIException(\sprintf('unexpected MIME-type returned: %s', self::printable($reply_mime_type)));
+            throw new UnexpectedResponseException(\sprintf('%sunexpected MIME-type returned: %s', $prefix, self::printable($reply_mime_type)));
 
         foreach ($params as $param)
         {

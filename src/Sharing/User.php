@@ -3,8 +3,8 @@
 namespace CarlBennett\PlexTvAPI\Sharing;
 
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
-use \CarlBennett\PlexTvAPI\Http\HttpRequest;
 use \CarlBennett\PlexTvAPI\Internal\Attributes;
+use \CarlBennett\PlexTvAPI\Internal\PlexRequest;
 use \XMLReader;
 
 /**
@@ -12,8 +12,6 @@ use \XMLReader;
  */
 final readonly class User implements \JsonSerializable
 {
-    public const BASEURL_API_USERS = 'https://plex.tv/api/users';
-
     private bool $allowCameraUpload;
     private bool $allowChannels;
     private bool $allowSubtitleAdmin;
@@ -275,101 +273,72 @@ final readonly class User implements \JsonSerializable
      *
      * @param string $plex_token The Plex authentication token.
      * @return list<User> An array of User objects.
+     * @throws \CarlBennett\PlexTvAPI\Exceptions\UnauthorizedException if the token is not accepted.
      * @throws PlexTvAPIException if the HTTP request fails or the response cannot be parsed.
      */
     public static function getUsers(#[\SensitiveParameter] string $plex_token): array
     {
-        $args = [];
-        $args['X-Plex-Language'] = 'en';
-        $url = \sprintf('%s?%s', self::BASEURL_API_USERS, \http_build_query($args, '', '&', \PHP_QUERY_RFC3986));
-        $reply = HttpRequest::execute(HttpRequest::METHOD_GET, $url, '', null, ['X-Plex-Token: ' . $plex_token]);
+        $users = [];
+        $current_user = null;
+        $servers = [];
 
-        if ($reply['reply_http_code'] == 401)
-            throw new PlexTvAPIException('access unauthorized, check plex token');
-
-        $charset = HttpRequest::expectReply($reply, 'application/xml');
-
-        $xml = new XMLReader();
-        $use_errors = \libxml_use_internal_errors(true);
-        \libxml_clear_errors();
-
-        try
-        {
-            // an empty encoding is invalid; null lets libxml use the XML declaration or its default
-            if (!$xml->XML($reply['reply'], $charset !== '' ? $charset : null, \LIBXML_BIGLINES | \LIBXML_COMPACT))
-                throw new PlexTvAPIException('cannot parse XML response');
-
-            $users = [];
-            $current_user = null;
-            $servers = null;
-
-            while ($xml->read())
+        $visit = function (XMLReader $xml) use (&$users, &$current_user, &$servers): void {
+            if ($xml->nodeType === XMLReader::ELEMENT && $xml->name == 'User')
             {
-                if ($xml->nodeType === XMLReader::ELEMENT && $xml->name == 'User')
-                {
-                    $servers = [];
-                    $current_user = [
-                        'allowCameraUpload' => $xml->getAttribute('allowCameraUpload'),
-                        'allowChannels' => $xml->getAttribute('allowChannels'),
-                        'allowSubtitleAdmin' => $xml->getAttribute('allowSubtitleAdmin'),
-                        'allowSync' => $xml->getAttribute('allowSync'),
-                        'allowTuners' => $xml->getAttribute('allowTuners'),
-                        'email' => $xml->getAttribute('email'),
-                        'filterAll' => $xml->getAttribute('filterAll'),
-                        'filterMovies' => $xml->getAttribute('filterMovies'),
-                        'filterMusic' => $xml->getAttribute('filterMusic'),
-                        'filterPhotos' => $xml->getAttribute('filterPhotos'),
-                        'filterTelevision' => $xml->getAttribute('filterTelevision'),
-                        'home' => $xml->getAttribute('home'),
-                        'id' => $xml->getAttribute('id'),
-                        'protected' => $xml->getAttribute('protected'),
-                        'recommendationsPlaylistId' => $xml->getAttribute('recommendationsPlaylistId'),
-                        'restricted' => $xml->getAttribute('restricted'),
-                        'servers' => $servers,
-                        'thumb' => $xml->getAttribute('thumb'),
-                        'title' => $xml->getAttribute('title'),
-                        'username' => $xml->getAttribute('username'),
-                    ];
+                $servers = [];
+                $current_user = [
+                    'allowCameraUpload' => $xml->getAttribute('allowCameraUpload'),
+                    'allowChannels' => $xml->getAttribute('allowChannels'),
+                    'allowSubtitleAdmin' => $xml->getAttribute('allowSubtitleAdmin'),
+                    'allowSync' => $xml->getAttribute('allowSync'),
+                    'allowTuners' => $xml->getAttribute('allowTuners'),
+                    'email' => $xml->getAttribute('email'),
+                    'filterAll' => $xml->getAttribute('filterAll'),
+                    'filterMovies' => $xml->getAttribute('filterMovies'),
+                    'filterMusic' => $xml->getAttribute('filterMusic'),
+                    'filterPhotos' => $xml->getAttribute('filterPhotos'),
+                    'filterTelevision' => $xml->getAttribute('filterTelevision'),
+                    'home' => $xml->getAttribute('home'),
+                    'id' => $xml->getAttribute('id'),
+                    'protected' => $xml->getAttribute('protected'),
+                    'recommendationsPlaylistId' => $xml->getAttribute('recommendationsPlaylistId'),
+                    'restricted' => $xml->getAttribute('restricted'),
+                    'servers' => $servers,
+                    'thumb' => $xml->getAttribute('thumb'),
+                    'title' => $xml->getAttribute('title'),
+                    'username' => $xml->getAttribute('username'),
+                ];
 
-                    if ($xml->isEmptyElement)
-                    {
-                        // <User .../> has no servers, and XMLReader emits no END_ELEMENT for it
-                        $users[] = new self($current_user);
-                        $current_user = null;
-                    }
-                }
-                else if ($xml->nodeType === XMLReader::ELEMENT && $xml->name == 'Server' && $current_user)
+                if ($xml->isEmptyElement)
                 {
-                    $servers[] = new UserServer([
-                        'allLibraries' => $xml->getAttribute('allLibraries'),
-                        'id' => $xml->getAttribute('id'),
-                        'lastSeenAt' => $xml->getAttribute('lastSeenAt'),
-                        'machineIdentifier' => $xml->getAttribute('machineIdentifier'),
-                        'name' => $xml->getAttribute('name'),
-                        'numLibraries' => $xml->getAttribute('numLibraries'),
-                        'owned' => $xml->getAttribute('owned'),
-                        'pending' => $xml->getAttribute('pending'),
-                        'serverId' => $xml->getAttribute('serverId'),
-                    ]);
-                }
-                else if ($xml->nodeType === XMLReader::END_ELEMENT && $xml->name == 'User')
-                {
-                    $current_user['servers'] = $servers;
+                    // <User .../> has no servers, and XMLReader emits no END_ELEMENT for it
                     $users[] = new self($current_user);
                     $current_user = null;
                 }
             }
+            else if ($xml->nodeType === XMLReader::ELEMENT && $xml->name == 'Server' && $current_user)
+            {
+                $servers[] = new UserServer([
+                    'allLibraries' => $xml->getAttribute('allLibraries'),
+                    'id' => $xml->getAttribute('id'),
+                    'lastSeenAt' => $xml->getAttribute('lastSeenAt'),
+                    'machineIdentifier' => $xml->getAttribute('machineIdentifier'),
+                    'name' => $xml->getAttribute('name'),
+                    'numLibraries' => $xml->getAttribute('numLibraries'),
+                    'owned' => $xml->getAttribute('owned'),
+                    'pending' => $xml->getAttribute('pending'),
+                    'serverId' => $xml->getAttribute('serverId'),
+                ]);
+            }
+            else if ($xml->nodeType === XMLReader::END_ELEMENT && $xml->name == 'User')
+            {
+                $current_user['servers'] = $servers;
+                $users[] = new self($current_user);
+                $current_user = null;
+            }
+        };
 
-            $error = \libxml_get_last_error();
-            if ($error !== false)
-                throw new PlexTvAPIException(\sprintf('malformed XML response: %s', \trim($error->message)));
-        }
-        finally
-        {
-            $xml->close();
-            \libxml_clear_errors();
-            \libxml_use_internal_errors($use_errors);
-        }
+        PlexRequest::xml('GET', '/api/users', $plex_token, ['X-Plex-Language' => 'en'], $visit);
 
         return $users;
     }

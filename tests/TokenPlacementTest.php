@@ -1,0 +1,82 @@
+<?php /* vim: set colorcolumn= expandtab shiftwidth=4 softtabstop=4 tabstop=4 smarttab: */
+
+namespace CarlBennett\PlexTvAPI\Tests;
+
+use \CarlBennett\PlexTvAPI\Auth\Auth;
+use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
+use \CarlBennett\PlexTvAPI\Sharing\User;
+use \CarlBennett\PlexTvAPI\Tests\Support\ApiTestCase;
+use \CarlBennett\PlexTvAPI\Tests\Support\Fixture;
+use \PHPUnit\Framework\Attributes\DataProvider;
+
+/**
+ * Runs every public method that takes a token, and checks that the token travels only in the X-Plex-Token header
+ * and never reaches a URL, a form body, a reply, or an exception.
+ */
+class TokenPlacementTest extends ApiTestCase
+{
+    /**
+     * @return array<string, array{\Closure(string): mixed, string, string}> The call, and the MIME type and body of
+     *     a successful reply.
+     */
+    public static function tokenMethodProvider(): array
+    {
+        return [
+            'Auth::verifyUserAccessToken' => [fn (#[\SensitiveParameter] string $token) => Auth::verifyUserAccessToken($token), 'application/json', '{}'],
+            'Sharing\User::getUsers' => [fn (#[\SensitiveParameter] string $token) => User::getUsers($token), 'application/xml', Fixture::read('sharing/users.xml')],
+        ];
+    }
+
+    /**
+     * @param \Closure(string): mixed $call
+     */
+    #[DataProvider('tokenMethodProvider')]
+    public function testTokenIsOnlyInTheHeader(\Closure $call, string $mime_type, string $body): void
+    {
+        $this->transport->queue(200, $mime_type, $body);
+        $result = $call(self::TOKEN);
+
+        $request = $this->transport->lastRequest();
+        $this->assertSame(self::TOKEN, self::header($request, 'X-Plex-Token'));
+        $this->assertStringNotContainsString(self::TOKEN, $request['url']);
+        $this->assertStringNotContainsString(self::TOKEN, \var_export($request['form'], true));
+        $this->assertStringNotContainsString(self::TOKEN, \print_r($result, true));
+        $this->assertStringNotContainsString(self::TOKEN, (string) \json_encode($result));
+    }
+
+    /**
+     * @return array<string, array{\Closure(string): mixed, int}>
+     */
+    public static function tokenMethodErrorProvider(): array
+    {
+        $cases = [];
+        foreach (self::tokenMethodProvider() as $name => [$call])
+        {
+            foreach ([404, 410, 429, 500] as $code)
+                $cases[\sprintf('%s HTTP %d', $name, $code)] = [$call, $code];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * @param \Closure(string): mixed $call
+     */
+    #[DataProvider('tokenMethodErrorProvider')]
+    public function testTokenIsAbsentFromExceptions(\Closure $call, int $code): void
+    {
+        $this->transport->queue($code, 'application/json', '{"authToken":"' . self::TOKEN . '"}');
+
+        try
+        {
+            $call(self::TOKEN);
+            $this->fail('expected an exception');
+        }
+        catch (PlexTvAPIException $e)
+        {
+            $this->assertStringNotContainsString('secret-token', $e->getMessage());
+            $this->assertStringNotContainsString('secret-token', (string) $e);
+            $this->assertStringNotContainsString('secret-token', $e->getTraceAsString());
+        }
+    }
+}

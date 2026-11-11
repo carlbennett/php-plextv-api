@@ -25,6 +25,7 @@ class ExpectReplyTest extends TestCase
             'url' => 'https://plex.invalid/',
             'reply_http_code' => $code,
             'reply_mime_type' => $mime_type,
+            'retry_after' => null,
         ];
     }
 

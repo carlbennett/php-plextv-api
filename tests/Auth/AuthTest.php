@@ -146,8 +146,9 @@ class AuthTest extends TestCase
         $this->assertSame([1234, 'abcd'], Auth::generatePINCode());
         $request = $this->transport->lastRequest();
         $this->assertSame('POST', $request['method']);
-        $this->assertStringStartsWith('https://plex.tv/api/v2/pins?', $request['url']);
-        $this->assertStringContainsString('X-Plex-Client-Identifier=test-client-id', $request['url']);
+        $this->assertSame('https://plex.tv/api/v2/pins?strong=true', $request['url']);
+        $this->assertContains('X-Plex-Client-Identifier: test-client-id', $request['headers']);
+        $this->assertContains('X-Plex-Product: php-plextv-api', $request['headers']);
     }
 
     public function testGeneratePINCodeWithoutCodeThrows(): void
@@ -160,7 +161,7 @@ class AuthTest extends TestCase
 
     public function testGeneratePINCodeWithNonNumericIdThrows(): void
     {
-        $this->transport->queue(201, 'application/json', '{"id":"1234","code":"abcd"}');
+        $this->transport->queue(201, 'application/json', '{"id":"12.5","code":"abcd"}');
         $this->expectException(PlexTvAPIException::class);
         $this->expectExceptionMessage('missing its id or code');
         Auth::generatePINCode();
@@ -170,7 +171,7 @@ class AuthTest extends TestCase
     {
         $this->transport->queue(201, 'application/json', '{"id":');
         $this->expectException(PlexTvAPIException::class);
-        $this->expectExceptionMessage('unexpected JSON error');
+        $this->expectExceptionMessage('POST /api/v2/pins: malformed JSON response');
         Auth::generatePINCode();
     }
 
@@ -189,8 +190,49 @@ class AuthTest extends TestCase
 
         $this->assertSame($expected, Auth::verifyUserAccessToken('secret-token'));
         $request = $this->transport->lastRequest();
-        $this->assertStringNotContainsString('secret-token', $request['url']);
+        $this->assertSame('https://plex.tv/api/v2/user', $request['url']);
         $this->assertContains('X-Plex-Token: secret-token', $request['headers']);
+    }
+
+    /**
+     * @return array<string, array{int, class-string<\Throwable>}>
+     */
+    public static function tokenErrorProvider(): array
+    {
+        return [
+            'HTTP 403' => [403, \CarlBennett\PlexTvAPI\Exceptions\ForbiddenException::class],
+            'HTTP 404' => [404, \CarlBennett\PlexTvAPI\Exceptions\NotFoundException::class],
+            'HTTP 410' => [410, \CarlBennett\PlexTvAPI\Exceptions\GoneException::class],
+            'HTTP 429' => [429, \CarlBennett\PlexTvAPI\Exceptions\RateLimitedException::class],
+        ];
+    }
+
+    /**
+     * @param class-string<\Throwable> $class
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('tokenErrorProvider')]
+    public function testVerifyUserAccessTokenThrowsForOtherErrors(int $code, string $class): void
+    {
+        $this->transport->queue($code, 'application/json', '{"authToken":"secret-token"}');
+
+        try
+        {
+            Auth::verifyUserAccessToken('secret-token');
+            $this->fail('expected an exception');
+        }
+        catch (\Throwable $e)
+        {
+            $this->assertInstanceOf($class, $e);
+            $this->assertStringNotContainsString('secret-token', $e->getMessage());
+            $this->assertStringNotContainsString('secret-token', (string) $e);
+        }
+    }
+
+    public function testVerifyUserAccessTokenTransportFailureThrows(): void
+    {
+        $this->transport->queue(0, null, false);
+        $this->expectException(\CarlBennett\PlexTvAPI\Exceptions\TransportException::class);
+        Auth::verifyUserAccessToken('secret-token');
     }
 
     public function testVerifyUserAccessTokenUnexpectedCodeThrows(): void
@@ -218,7 +260,7 @@ class AuthTest extends TestCase
         $this->transport->queue(200, 'application/json', $body);
 
         $this->assertSame($expected, Auth::verifyPINCode('1234', 'abcd'));
-        $this->assertStringStartsWith('https://plex.tv/api/v2/pins/1234?code=abcd&', $this->transport->lastRequest()['url']);
+        $this->assertSame('https://plex.tv/api/v2/pins/1234?code=abcd', $this->transport->lastRequest()['url']);
     }
 
     public function testVerifyPINCodeRejectsNonNumericId(): void

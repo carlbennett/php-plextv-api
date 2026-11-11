@@ -7,6 +7,10 @@
          failOnWarning="true"
          failOnDeprecation="true"
          failOnPhpunitDeprecation="true">
+    <php>
+        <!-- keep arguments in stack traces, so tests can check that secrets are hidden from them -->
+        <ini name="zend.exception_ignore_args" value="0"/>
+    </php>
     <testsuites>
         <testsuite name="php-plextv-api">
             <directory>tests</directory>

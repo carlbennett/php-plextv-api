@@ -15,7 +15,7 @@ class FakeTransport
     /** @var list<Request> */
     public array $requests = [];
 
-    /** @var list<array{error: string, error_code: int, reply: string|false, reply_http_code: int, reply_mime_type: ?string}> */
+    /** @var list<array{error: string, error_code: int, reply: string|false, reply_http_code: int, reply_mime_type: ?string, retry_after: ?int}> */
     private array $replies = [];
 
     public static function install(): self
@@ -33,8 +33,9 @@ class FakeTransport
     /**
      * @param string|false $body The reply body, or false for a transport failure.
      * @param int $error_code The curl error code of a transport failure; defaults to "couldn't connect".
+     * @param ?int $retry_after Seconds from a Retry-After header.
      */
-    public function queue(int $code, ?string $mime_type = null, string|false $body = '', string $error = '', int $error_code = 0): self
+    public function queue(int $code, ?string $mime_type = null, string|false $body = '', string $error = '', int $error_code = 0, ?int $retry_after = null): self
     {
         $this->replies[] = [
             'error' => $error,
@@ -42,6 +43,7 @@ class FakeTransport
             'reply' => $body,
             'reply_http_code' => $code,
             'reply_mime_type' => $mime_type,
+            'retry_after' => $retry_after,
         ];
         return $this;
     }
@@ -65,7 +67,7 @@ class FakeTransport
 
         $reply = \array_shift($this->replies);
         if ($reply === null)
-            throw new \LogicException(\sprintf('no reply queued for %s %s', $method, $url));
+            throw new \LogicException(\sprintf('no reply queued for %s %s', $method, \strtok($url, '?')));
 
         return ['sent_headers' => $extra_headers, 'url' => $url] + $reply;
     }

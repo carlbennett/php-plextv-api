@@ -2,16 +2,15 @@
 
 namespace CarlBennett\PlexTvAPI\Auth;
 
-use \CarlBennett\PlexTvAPI\Config;
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
-use \CarlBennett\PlexTvAPI\Http\HttpRequest;
+use \CarlBennett\PlexTvAPI\Exceptions\UnauthorizedException;
+use \CarlBennett\PlexTvAPI\Exceptions\UnexpectedResponseException;
+use \CarlBennett\PlexTvAPI\Internal\Attributes;
+use \CarlBennett\PlexTvAPI\Internal\PlexRequest;
 
 class Auth
 {
     const PLEXTV_API_INTERACTIVE_AUTH = 'https://app.plex.tv/auth#';
-    const PLEXTV_API_TOKEN_VALIDITY = 'https://plex.tv/api/v2/user';
-    const PLEXTV_API_GENERATE_PIN = 'https://plex.tv/api/v2/pins';
-    const PLEXTV_API_CHECK_PIN = 'https://plex.tv/api/v2/pins/%d';
 
     public static string $forward_url_endpoint = '/plex/auth';
 
@@ -43,28 +42,22 @@ class Auth
      *
      * @return array{int, string} The PIN id and code from Plex.tv.
      * @throws PlexTvAPIException if the request fails or the reply is not a PIN.
+     * @throws \CarlBennett\PlexTvAPI\Exceptions\UnexpectedResponseException if the reply has no id or code.
      */
     public static function generatePINCode(): array
     {
-        $args = [];
-        $args['strong'] = 'true';
-        $args['X-Plex-Product'] = Config::$product;
-        $args['X-Plex-Client-Identifier'] = Config::requireClientId();
-        $url = \sprintf('%s?%s', self::PLEXTV_API_GENERATE_PIN, \http_build_query($args, '', '&', \PHP_QUERY_RFC3986));
-        $reply = HttpRequest::execute(HttpRequest::METHOD_POST, $url);
+        // Plex replies 201 Created
+        $json = PlexRequest::json('POST', '/api/v2/pins', null, ['strong' => 'true'], null, [200, 201]);
+        $pin = new Attributes($json, 'PIN reply');
 
-        HttpRequest::expectReply($reply, 'application/json', [200, 201]); // Plex replies 201 Created
-
-        $json = \json_decode($reply['reply'], true);
-        $json_errno = \json_last_error();
-
-        if ($json_errno !== \JSON_ERROR_NONE)
-            throw new PlexTvAPIException(\sprintf('unexpected JSON error %d: %s', $json_errno, \json_last_error_msg()));
-
-        if (!\is_array($json) || !\is_int($json['id'] ?? null) || !\is_string($json['code'] ?? null))
-            throw new PlexTvAPIException('PIN reply is missing its id or code');
-
-        return [$json['id'], $json['code']];
+        try
+        {
+            return [$pin->int('id'), $pin->nonEmptyString('code')];
+        }
+        catch (UnexpectedResponseException $e)
+        {
+            throw new UnexpectedResponseException('PIN reply is missing its id or code', 0, $e);
+        }
     }
 
     /**
@@ -127,48 +120,27 @@ class Auth
         if (!\ctype_digit($pin_id))
             throw new PlexTvAPIException('PIN id must be numeric');
 
-        $args = [];
-        $args['code'] = $pin_code;
-        $args['X-Plex-Client-Identifier'] = Config::requireClientId();
-        $url = \sprintf('%s?%s', \sprintf(self::PLEXTV_API_CHECK_PIN, $pin_id), \http_build_query($args, '', '&', \PHP_QUERY_RFC3986));
-        $reply = HttpRequest::execute(HttpRequest::METHOD_GET, $url);
-
-        HttpRequest::expectReply($reply, 'application/json');
-
-        $json = \json_decode($reply['reply'], true);
-        $json_errno = \json_last_error();
-
-        if ($json_errno !== \JSON_ERROR_NONE)
-            throw new PlexTvAPIException(\sprintf('unexpected JSON error %d: %s', $json_errno, \json_last_error_msg()));
-
-        $token = \is_array($json) ? ($json['authToken'] ?? null) : null;
-        return \is_string($token) ? $token : null;
+        $json = PlexRequest::json('GET', '/api/v2/pins/{id}', null, ['code' => $pin_code], null, [200], ['id' => $pin_id]);
+        return (new Attributes($json, 'PIN reply'))->nullableString('authToken');
     }
 
     /**
      * Verifies a stored user access token for validity. This connects to the Plex.tv API.
      *
      * @param string $user_access_token The stored access token.
-     * @return bool True if access token is valid, false otherwise.
+     * @return bool True if access token is valid, false if Plex.tv rejects it (401).
+     * @throws PlexTvAPIException for any other failure, such as a transport error or another status code.
      */
     public static function verifyUserAccessToken(#[\SensitiveParameter] string $user_access_token): bool
     {
-        $args = [];
-        $args['X-Plex-Product'] = Config::$product;
-        $args['X-Plex-Client-Identifier'] = Config::requireClientId();
-        $url = \sprintf('%s?%s', self::PLEXTV_API_TOKEN_VALIDITY, \http_build_query($args, '', '&', \PHP_QUERY_RFC3986));
-        $reply = HttpRequest::execute(HttpRequest::METHOD_GET, $url, '', null, ['X-Plex-Token: ' . $user_access_token]);
-
-        if ($reply['reply'] === false)
-            throw new PlexTvAPIException(\sprintf('HTTP request failed: %s', $reply['error_code'] > 0 ? \curl_strerror($reply['error_code']) : 'unknown error'));
-
-        // a redirect is not followed, because it would carry the token; it is reported below as unexpected
-        if ($reply['reply_http_code'] == 401)
+        try
+        {
+            PlexRequest::send('GET', '/api/v2/user', $user_access_token, okCodes: [200]);
+            return true;
+        }
+        catch (UnauthorizedException)
+        {
             return false;
-
-        if ($reply['reply_http_code'] != 200)
-            throw new PlexTvAPIException(\sprintf('unexpected HTTP response code: %d', $reply['reply_http_code']));
-
-        return true;
+        }
     }
 }

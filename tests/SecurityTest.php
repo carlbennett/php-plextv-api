@@ -112,10 +112,13 @@ class SecurityTest extends TestCase
         $this->assertGreaterThan(0, $checked);
     }
 
+    public function testTracesKeepArguments(): void
+    {
+        $this->assertSame('0', \ini_get('zend.exception_ignore_args'), 'phpunit.xml must keep arguments in traces');
+    }
+
     public function testTokenIsAbsentFromTraceWhenTransportThrows(): void
     {
-        $ignore_args = \ini_get('zend.exception_ignore_args');
-        \ini_set('zend.exception_ignore_args', '0');
         \CarlBennett\PlexTvAPI\Http\HttpRequest::$handler = function (): never {
             throw new \RuntimeException('transport exploded');
         };
@@ -128,12 +131,9 @@ class SecurityTest extends TestCase
         catch (\RuntimeException $e)
         {
             $this->assertStringContainsString('getUsers', $e->getTraceAsString());
+            $this->assertStringContainsString('SensitiveParameterValue', $e->getTraceAsString());
             $this->assertStringNotContainsString('secret-token', $e->getTraceAsString());
             $this->assertStringNotContainsString('secret-token', (string) $e);
-        }
-        finally
-        {
-            \ini_set('zend.exception_ignore_args', (string) $ignore_args);
         }
     }
 }
