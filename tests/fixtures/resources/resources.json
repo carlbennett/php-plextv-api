@@ -1,0 +1,66 @@
+[
+  {
+    "name": "Living Room",
+    "product": "Plex Media Server",
+    "productVersion": "1.43.5.10000-abcdef012",
+    "platform": "Linux",
+    "platformVersion": "6.8.0",
+    "device": "PC",
+    "clientIdentifier": "fedcba9876543210fedcba9876543210fedcba98",
+    "createdAt": "2020-01-01T00:00:00Z",
+    "lastSeenAt": "2026-11-10T12:00:00Z",
+    "provides": "server",
+    "ownerId": null,
+    "sourceTitle": null,
+    "publicAddress": "203.0.113.10",
+    "accessToken": "secret-token-XYZ",
+    "owned": true,
+    "home": false,
+    "synced": false,
+    "relay": true,
+    "presence": true,
+    "httpsRequired": false,
+    "publicAddressMatches": true,
+    "dnsRebindingProtection": false,
+    "natLoopbackSupported": false,
+    "connections": [
+      {"protocol": "https", "address": "203.0.113.10", "port": 32400, "uri": "https://203-0-113-10.0123456789abcdef.plex.direct:32400", "local": false, "relay": false, "IPv6": false},
+      {"protocol": "https", "address": "192.168.1.10", "port": 32400, "uri": "https://192-168-1-10.0123456789abcdef.plex.direct:32400", "local": true, "relay": false, "IPv6": false},
+      {"protocol": "http", "address": "192.168.1.10", "port": 32400, "uri": "http://192.168.1.10:32400", "local": true, "relay": false, "IPv6": false},
+      {"protocol": "https", "address": "198.51.100.1", "port": 8443, "uri": "https://198-51-100-1.0123456789abcdef.plex.direct:8443", "local": false, "relay": true, "IPv6": false},
+      {"protocol": "https", "address": "2001:db8::10", "port": 32400, "uri": "https://2001-db8--10.0123456789abcdef.plex.direct:32400", "local": true, "relay": false, "IPv6": true},
+      {"protocol": "https", "address": "evil", "port": 443, "uri": "javascript:alert(1)", "local": false, "relay": false, "IPv6": false},
+      {"protocol": "https", "address": "evil", "port": 443, "uri": "https://user:pass@evil.example", "local": false, "relay": false, "IPv6": false},
+      {"protocol": "http", "address": "evil", "port": 443, "uri": "https://mismatch.example", "local": false, "relay": false, "IPv6": false},
+      {"protocol": "https", "address": "evil", "uri": "https://no-port.example", "local": false, "relay": false, "IPv6": false},
+      "not an object"
+    ]
+  },
+  {
+    "name": "Phone",
+    "product": "Plex for iOS",
+    "clientIdentifier": "phone-1",
+    "provides": "client,player,pubsub-player",
+    "owned": true,
+    "presence": false,
+    "connections": []
+  },
+  {
+    "name": "Friend's Server",
+    "product": "Plex Media Server",
+    "clientIdentifier": "abc123",
+    "provides": "server",
+    "ownerId": 2002,
+    "sourceTitle": "bob",
+    "accessToken": "secret-token-XYZ",
+    "owned": false,
+    "home": false,
+    "relay": false,
+    "presence": true,
+    "httpsRequired": true,
+    "publicAddressMatches": false,
+    "connections": [
+      {"protocol": "http", "address": "198.51.100.20", "port": 32400, "uri": "http://198.51.100.20:32400", "local": false, "relay": false, "IPv6": false}
+    ]
+  }
+]

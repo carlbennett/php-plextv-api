@@ -23,6 +23,12 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
 - `HttpRequest::expectStatus()`, and an optional context argument for it and `HttpRequest::expectReply()`.
 - `Account\Account::get($token)` reads the token's account (`GET /api/v2/user`), with its Plex Home status and
   `Account\Subscription` (Plex Pass). The account's token in the reply is never stored.
+- `Resources\Resource::getResources($token)` and `getServers($token)` list the account's devices and servers
+  (`GET /api/v2/resources`) with their `Resources\Connection`s. `getBestConnection()` and
+  `getConnectionsByPreference()` rank connections without any network request, and never pick plain http unless
+  `allowInsecure: true` is passed. Connections with unsafe URIs are left out.
+- `Auth\Secret` holds tokens returned by the API, such as a server's access token, so that dumps, string casts,
+  JSON, and serialization never reveal them; `reveal()` returns the value.
 - Every Plex.tv request sends `X-Plex-Product`, `X-Plex-Version`, `X-Plex-Platform`, `X-Plex-Platform-Version`,
   `X-Plex-Device-Name`, and `X-Plex-Client-Identifier` headers.
 
