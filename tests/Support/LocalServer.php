@@ -11,7 +11,10 @@ class LocalServer
     private $process = null;
     public readonly string $base_url;
 
-    public function __construct()
+    /**
+     * @param ?string $log_file When set, the server appends each request it receives to this file as a JSON line.
+     */
+    public function __construct(public readonly ?string $log_file = null)
     {
         $router = \dirname(__DIR__) . '/fixtures/server.php';
 
@@ -21,6 +24,7 @@ class LocalServer
             $command = [\PHP_BINARY, '-S', \sprintf('127.0.0.1:%d', $port), $router];
             // several workers, so a deliberately slow request does not block the tests that follow it
             $env = \getenv() + ['PHP_CLI_SERVER_WORKERS' => '4'];
+            if ($log_file !== null) $env['PLEXTV_TEST_LOG'] = $log_file;
             $this->process = \proc_open($command, [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, $env);
             if ($this->process === false) continue;
 

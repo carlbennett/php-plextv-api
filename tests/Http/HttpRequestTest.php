@@ -26,13 +26,16 @@ class HttpRequestTest extends TestCase
 
     protected function setUp(): void
     {
-        HttpRequest::$redirect_protocols = 'http,https'; // the local test server only speaks http
+        HttpRequest::$protocols = 'http,https'; // the local test server only speaks http
     }
 
     protected function tearDown(): void
     {
-        HttpRequest::$redirect_protocols = 'https';
+        HttpRequest::$protocols = 'https';
         FakeTransport::uninstall();
+        HttpRequest::$connect_timeout = 3;
+        HttpRequest::$max_redirects = 10;
+        HttpRequest::$max_response_bytes = 8 * 1024 * 1024;
         HttpRequest::$timeout = 30;
     }
 
@@ -132,13 +135,162 @@ class HttpRequestTest extends TestCase
         $this->assertArrayNotHasKey('Referer', $echo['headers']);
     }
 
-    public function testRedirectToPlainHttpIsRefusedByDefault(): void
+    public function testPlainHttpIsRefusedByDefault(): void
     {
-        HttpRequest::$redirect_protocols = 'https';
-        $reply = HttpRequest::execute(HttpRequest::METHOD_GET, self::$server->url('/redirect'));
+        HttpRequest::$protocols = 'https';
+        $this->expectException(\InvalidArgumentException::class);
+        HttpRequest::execute(HttpRequest::METHOD_GET, self::$server->url('/echo'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function disallowedUrlProvider(): array
+    {
+        return [
+            'file' => ['file:///etc/passwd'],
+            'gopher' => ['gopher://127.0.0.1/'],
+            'dict' => ['dict://127.0.0.1/'],
+            'no scheme' => ['/etc/passwd'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('disallowedUrlProvider')]
+    public function testOtherProtocolsAreRefused(string $url): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        HttpRequest::execute(HttpRequest::METHOD_GET, $url);
+    }
+
+    public function testProtocolsCannotBeWidenedBeyondHttp(): void
+    {
+        HttpRequest::$protocols = 'https,file';
+        $this->expectException(\InvalidArgumentException::class);
+        HttpRequest::execute(HttpRequest::METHOD_GET, 'file:///etc/passwd');
+    }
+
+    public function testRedirectWithCredentialIsNotFollowed(): void
+    {
+        $log = \tempnam(\sys_get_temp_dir(), 'plextv-log');
+        $this->assertIsString($log);
+        $other = new LocalServer($log);
+
+        try
+        {
+            $port = (int) \parse_url($other->base_url, \PHP_URL_PORT);
+            $url = self::$server->url('/redirect-to?port=' . $port);
+
+            $reply = HttpRequest::execute(HttpRequest::METHOD_GET, $url, '', null, ['X-Plex-Token: secret-token-XYZ']);
+            $this->assertSame(302, $reply['reply_http_code']);
+            $this->assertSame('', (string) \file_get_contents($log), 'the redirect target must not be contacted');
+
+            // without a credential, the same redirect is followed, so the check above is meaningful
+            $echo = $this->echo(HttpRequest::execute(HttpRequest::METHOD_GET, $url));
+            $this->assertSame(['redirected' => '1'], $echo['query']);
+            $this->assertStringContainsString('redirected=1', (string) \file_get_contents($log));
+            $this->assertStringNotContainsString('secret-token', (string) \file_get_contents($log));
+        }
+        finally
+        {
+            $other->stop();
+            \unlink($log);
+        }
+    }
+
+    public function testSentHeadersRedactCredentials(): void
+    {
+        $reply = HttpRequest::execute(HttpRequest::METHOD_GET, self::$server->url('/echo'), '', null, [
+            'X-Plex-Token: secret-token-XYZ', 'authorization: Bearer secret-token-XYZ', 'X-Test: visible',
+        ]);
+
+        // the echo route repeats the request in the body, so check everything but the body
+        $this->assertStringNotContainsString('secret-token', \print_r(['reply' => ''] + $reply, true));
+        $this->assertContains('X-Plex-Token: ' . HttpRequest::REDACTED, $reply['sent_headers']);
+        $this->assertContains('authorization: ' . HttpRequest::REDACTED, $reply['sent_headers']);
+        $this->assertContains('X-Test: visible', $reply['sent_headers']);
+        $this->assertSame('secret-token-XYZ', $this->echo($reply)['headers']['X-Plex-Token']);
+    }
+
+    public function testHandlerRepliesRedactCredentials(): void
+    {
+        FakeTransport::install()->queue(200, 'application/json', '{}');
+        $reply = HttpRequest::execute(HttpRequest::METHOD_GET, 'https://plex.invalid/', '', null, ['X-Plex-Token: secret-token-XYZ']);
+        $this->assertStringNotContainsString('secret-token', \print_r($reply, true));
+    }
+
+    public function testExtraHeaderReplacesInitialHeader(): void
+    {
+        $reply = HttpRequest::execute(HttpRequest::METHOD_GET, self::$server->url('/echo'), '', null, ['Accept: application/xml']);
+        $this->assertSame('application/xml', $this->echo($reply)['headers']['Accept']);
+        $this->assertSame(1, \count(\preg_grep('/^accept:/i', $reply['sent_headers']) ?: []));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function oversizedRouteProvider(): array
+    {
+        return ['chunked' => ['/big'], 'with Content-Length' => ['/big-length']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('oversizedRouteProvider')]
+    public function testOversizedReplyIsAborted(string $route): void
+    {
+        HttpRequest::$max_response_bytes = 1024 * 1024;
+        $before = \memory_get_usage();
+        $reply = HttpRequest::execute(HttpRequest::METHOD_GET, self::$server->url($route . '?bytes=' . (9 * 1024 * 1024)));
 
         $this->assertFalse($reply['reply']);
-        $this->assertStringContainsStringIgnoringCase('protocol', $reply['error']);
+        $this->assertSame(\CURLE_FILESIZE_EXCEEDED, $reply['error_code']);
+        $this->assertSame(HttpRequest::ERROR_TOO_LARGE, $reply['error']);
+        $this->assertLessThan(4 * 1024 * 1024, \memory_get_usage() - $before);
+    }
+
+    public function testDefaultSizeLimitAbortsNineMebibytes(): void
+    {
+        $reply = HttpRequest::execute(HttpRequest::METHOD_GET, self::$server->url('/big?bytes=' . (9 * 1024 * 1024)));
+        $this->assertFalse($reply['reply']);
+        $this->assertSame(\CURLE_FILESIZE_EXCEEDED, $reply['error_code']);
+    }
+
+    public function testReplyWithinSizeLimitIsReturned(): void
+    {
+        HttpRequest::$max_response_bytes = 1024 * 1024;
+        $reply = HttpRequest::execute(HttpRequest::METHOD_GET, self::$server->url('/big?bytes=' . (512 * 1024)));
+        $this->assertIsString($reply['reply']);
+        $this->assertSame(512 * 1024, \strlen($reply['reply']));
+    }
+
+    /**
+     * @return array<string, array{string, int}>
+     */
+    public static function badSettingProvider(): array
+    {
+        return [
+            'zero timeout' => ['timeout', 0],
+            'negative timeout' => ['timeout', -1],
+            'zero connect timeout' => ['connect_timeout', 0],
+            'negative redirects' => ['max_redirects', -1],
+            'zero size limit' => ['max_response_bytes', 0],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('badSettingProvider')]
+    public function testOutOfRangeSettingsAreRejected(string $setting, int $value): void
+    {
+        $transport = FakeTransport::install()->queue(200);
+        HttpRequest::${$setting} = $value;
+
+        try
+        {
+            HttpRequest::execute(HttpRequest::METHOD_GET, 'https://plex.invalid/');
+            $this->fail('expected an exception');
+        }
+        catch (\InvalidArgumentException $e)
+        {
+            $this->assertStringContainsString($setting, $e->getMessage());
+            $this->assertSame([], $transport->requests);
+        }
     }
 
     public function testTransportFailureReportsCurlError(): void
@@ -146,6 +298,7 @@ class HttpRequestTest extends TestCase
         $reply = HttpRequest::execute(HttpRequest::METHOD_GET, 'http://127.0.0.1:1/');
 
         $this->assertFalse($reply['reply']);
+        $this->assertSame(\CURLE_COULDNT_CONNECT, $reply['error_code']);
         $this->assertSame(0, $reply['reply_http_code']);
         $this->assertNull($reply['reply_mime_type']);
         $this->assertNotSame('', $reply['error']);

@@ -15,12 +15,13 @@ class ExpectReplyTest extends TestCase
     /**
      * @return Reply
      */
-    private static function reply(int $code, ?string $mime_type, string|false $body = '{}', string $error = ''): array
+    private static function reply(int $code, ?string $mime_type, string|false $body = '{}', string $error = '', int $error_code = 0): array
     {
         return [
             'sent_headers' => [],
             'reply' => $body,
             'error' => $error,
+            'error_code' => $error_code,
             'url' => 'https://plex.invalid/',
             'reply_http_code' => $code,
             'reply_mime_type' => $mime_type,
@@ -57,12 +58,28 @@ class ExpectReplyTest extends TestCase
     public static function badReplyProvider(): array
     {
         return [
-            'transport failure' => [self::reply(0, null, false, 'Could not resolve host: plex.tv'), 'HTTP request failed: Could not resolve host: plex.tv'],
+            'transport failure' => [self::reply(0, null, false, 'Could not resolve host: plex.tv', \CURLE_COULDNT_RESOLVE_HOST), 'HTTP request failed: ' . \curl_strerror(\CURLE_COULDNT_RESOLVE_HOST)],
+            'transport failure without code' => [self::reply(0, null, false), 'HTTP request failed: unknown error'],
             'unexpected code' => [self::reply(500, 'application/json'), 'unexpected HTTP response code: 500'],
             'empty body' => [self::reply(200, 'application/json', ''), 'empty HTTP response'],
             'missing content type' => [self::reply(200, null), 'HTTP response has no Content-Type'],
             'wrong content type' => [self::reply(200, 'text/html; charset=utf-8'), 'unexpected MIME-type returned: text/html'],
+            'control characters in content type' => [self::reply(200, "text/\x1b[31mhtml"), 'unexpected MIME-type returned: text/[31mhtml'],
         ];
+    }
+
+    public function testTransportFailureDoesNotEchoTheUrl(): void
+    {
+        $reply = self::reply(0, null, false, 'Failed to connect to plex.invalid/?X-Plex-Token=secret-token-XYZ', \CURLE_COULDNT_CONNECT);
+        try
+        {
+            HttpRequest::expectReply($reply, 'application/json');
+            $this->fail('expected an exception');
+        }
+        catch (PlexTvAPIException $e)
+        {
+            $this->assertStringNotContainsString('secret-token', $e->getMessage());
+        }
     }
 
     /**

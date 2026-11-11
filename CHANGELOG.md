@@ -13,16 +13,34 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
   `$device_name`) and the library version (`Config::VERSION`).
 - `CHANGELOG.md` and `UPGRADE.md`.
 - Composer branch alias `dev-main` => `1.x-dev`.
+- `HttpRequest::$max_response_bytes` (default 8 MiB) caps reply bodies, chunked or not.
+- `HttpRequest::$ca_bundle` sets a CA bundle for TLS verification.
+- `Reply['error_code']` holds the curl error code of a failed transfer.
 
 ### Changed
 - Classes moved into sub-namespaces: `Auth\Auth`, `Http\HttpRequest`, `Internal\Attributes`, `Sharing\User`,
   and `Sharing\UserServer` (renamed from `Server`).
 - `Sharing\User` and `Sharing\UserServer` are final, read-only value objects.
 - The default `User-Agent` includes the library version.
+- Requests that carry a credential header (`X-Plex-Token`, `Authorization`, `Cookie`) no longer follow redirects,
+  which would have sent the token to the redirect target; the 3xx reply is returned instead.
+- Requests may only use `https` (`HttpRequest::$protocols`, which may list only `http` and `https`); TLS peer and
+  host verification are set explicitly.
+- Credential headers in `Reply['sent_headers']` are redacted.
+- An extra header replaces a default header of the same name instead of being sent alongside it.
+- `HttpRequest::execute()` throws `InvalidArgumentException` when a timeout or limit is zero or negative.
+- Form bodies are no longer re-posted after a redirect (`CURLOPT_POSTREDIR` is no longer set).
+- `Auth::getForwardUrl()` requires `Auth::$forward_url_base`, which must be an absolute `https` URL (or `http` for
+  localhost) without credentials, query, or fragment.
+- Exception messages for failed transfers no longer include curl's error text, which can echo the URL.
+- Token, PIN and password parameters are marked `#[\SensitiveParameter]`, so they do not appear in stack traces.
+- `HttpRequest` is final.
 
 ### Removed
 - `IMutable`, `User::allocate()` and `User::commit()` (which only threw).
 - `Auth::$client_id` and `Auth::$app_name`; use `Config::$client_id` and `Config::$product`.
+- `HttpRequest::$redirect_protocols`; use `HttpRequest::$protocols`, which now covers the first request too.
+- `Auth::getForwardUrl()` no longer falls back to the request's `Host` header.
 
 ## [0.1.0] - 2026-11-03
 - Hardened the HTTP transport, sent tokens in headers, validated API attributes, added tests, PHPStan and CI.

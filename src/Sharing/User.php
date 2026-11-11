@@ -277,7 +277,7 @@ final readonly class User implements \JsonSerializable
      * @return list<User> An array of User objects.
      * @throws PlexTvAPIException if the HTTP request fails or the response cannot be parsed.
      */
-    public static function getUsers(string $plex_token): array
+    public static function getUsers(#[\SensitiveParameter] string $plex_token): array
     {
         $args = [];
         $args['X-Plex-Language'] = 'en';
@@ -376,6 +376,8 @@ final readonly class User implements \JsonSerializable
 
     /**
      * Serializes this object into JSON format. This is part of the PHP-native JsonSerializable interface.
+     *
+     * The result includes the user's email address, which is personal data; remove it before logging or sharing.
      *
      * @return array<string, mixed> The JSON object which represents this Plex user.
      */

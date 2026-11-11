@@ -63,29 +63,28 @@ class AuthTest extends TestCase
     }
 
     /**
-     * @return array<string, array{array<string, string>, string}>
+     * @return array<string, array{string, string}>
      */
     public static function forwardUrlProvider(): array
     {
         return [
-            'http' => [['HTTP_HOST' => 'example.com'], 'http://example.com/plex/auth'],
-            'https' => [['HTTP_HOST' => 'example.com', 'HTTPS' => 'on'], 'https://example.com/plex/auth'],
-            'HTTPS=off' => [['HTTP_HOST' => 'example.com', 'HTTPS' => 'off'], 'http://example.com/plex/auth'],
-            'SERVER_NAME fallback' => [['SERVER_NAME' => 'fallback.example'], 'http://fallback.example/plex/auth'],
+            'https' => ['https://example.com', 'https://example.com/plex/auth'],
+            'trailing slash' => ['https://example.com/', 'https://example.com/plex/auth'],
+            'sub-path and port' => ['https://example.com:8443/app', 'https://example.com:8443/app/plex/auth'],
+            'http localhost' => ['http://localhost:8080', 'http://localhost:8080/plex/auth'],
+            'http loopback' => ['http://127.0.0.1', 'http://127.0.0.1/plex/auth'],
+            'http IPv6 loopback' => ['http://[::1]:8080', 'http://[::1]:8080/plex/auth'],
         ];
     }
 
-    /**
-     * @param array<string, string> $server
-     */
     #[\PHPUnit\Framework\Attributes\DataProvider('forwardUrlProvider')]
-    public function testGetForwardUrlFromRequest(array $server, string $expected): void
+    public function testGetForwardUrl(string $base, string $expected): void
     {
-        $_SERVER = $server + $_SERVER;
+        Auth::$forward_url_base = $base;
         $this->assertSame($expected, Auth::getForwardUrl());
     }
 
-    public function testGetForwardUrlPrefersConfiguredBase(): void
+    public function testGetForwardUrlUsesConfiguredBaseAndEndpoint(): void
     {
         $_SERVER['HTTP_HOST'] = 'attacker.example';
         Auth::$forward_url_base = 'https://example.com/';
@@ -94,9 +93,40 @@ class AuthTest extends TestCase
         $this->assertSame('https://example.com/return', Auth::getForwardUrl());
     }
 
-    public function testGetForwardUrlWithoutHostThrows(): void
+    public function testGetForwardUrlIgnoresTheRequestHost(): void
     {
+        $_SERVER['HTTP_HOST'] = 'attacker.example';
+        $_SERVER['HTTPS'] = 'on';
         $this->expectException(PlexTvAPIException::class);
+        $this->expectExceptionMessage('Auth::$forward_url_base must be set');
+        Auth::getForwardUrl();
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function badForwardBaseProvider(): array
+    {
+        return [
+            'plain http' => ['http://example.com'],
+            'no scheme' => ['example.com'],
+            'scheme-relative' => ['//example.com'],
+            'credentials' => ['https://user:pass@example.com'],
+            'query' => ['https://example.com/?next=x'],
+            'fragment' => ['https://example.com/#x'],
+            'javascript' => ['javascript:alert(1)'],
+            'ftp' => ['ftp://example.com'],
+            'whitespace' => ["https://example.com\r\nX: y"],
+            'http lookalike host' => ['http://localhost.example.com'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('badForwardBaseProvider')]
+    public function testGetForwardUrlRejectsUnsafeBase(string $base): void
+    {
+        Auth::$forward_url_base = $base;
+        $this->expectException(PlexTvAPIException::class);
+        $this->expectExceptionMessage('must be an absolute https URL');
         Auth::getForwardUrl();
     }
 
@@ -193,8 +223,23 @@ class AuthTest extends TestCase
 
     public function testVerifyPINCodeRejectsNonNumericId(): void
     {
+        try
+        {
+            Auth::verifyPINCode('../user', 'abcd');
+            $this->fail('expected an exception');
+        }
+        catch (PlexTvAPIException $e)
+        {
+            $this->assertSame('PIN id must be numeric', $e->getMessage(), 'the caller\'s input is not echoed');
+            $this->assertSame([], $this->transport->requests);
+        }
+    }
+
+    public function testVerifyUserAccessTokenDoesNotFollowRedirects(): void
+    {
+        $this->transport->queue(302, 'text/html', 'Found');
         $this->expectException(PlexTvAPIException::class);
-        $this->expectExceptionMessage('PIN id must be numeric');
-        Auth::verifyPINCode('../user', 'abcd');
+        $this->expectExceptionMessage('unexpected HTTP response code: 302');
+        Auth::verifyUserAccessToken('secret-token');
     }
 }

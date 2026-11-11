@@ -23,6 +23,7 @@ use CarlBennett\PlexTvAPI\Sharing\User;
 
 Config::$client_id = $stored_client_id ?? Auth::generateClientId();
 Config::$product = 'My App';
+Auth::$forward_url_base = 'https://example.com';
 
 // Step 1: request a PIN and send the user to Plex.tv to sign in.
 [$pin_id, $pin_code] = Auth::generatePINCode();
@@ -37,9 +38,9 @@ if ($token !== null && Auth::verifyUserAccessToken($token)) {
 }
 ```
 
-`Auth::getForwardUrl()` builds the return URL from the current request. In
-production, set `Auth::$forward_url_base` (e.g. `https://example.com`) so that it does
-not trust the client-supplied `Host` header.
+`Auth::getForwardUrl()` requires `Auth::$forward_url_base`, the absolute `https://`
+URL of your app (e.g. `https://example.com`; `http://` is accepted only for
+localhost). It never trusts the client-supplied `Host` header.
 
 ## Upgrading
 

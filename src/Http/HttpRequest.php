@@ -6,10 +6,17 @@ use \CarlBennett\PlexTvAPI\Config;
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
 
 /**
- * @phpstan-type Reply array{sent_headers: list<string>, reply: string|false, error: string, url: string, reply_http_code: int, reply_mime_type: ?string}
- * @phpstan-type SuccessReply array{sent_headers: list<string>, reply: non-empty-string, error: string, url: string, reply_http_code: int, reply_mime_type: string}
+ * A small curl wrapper with safe defaults for talking to Plex.tv.
+ *
+ * Every request is limited to the protocols in HttpRequest::$protocols (https only by default), verifies TLS
+ * certificates and host names, times out, and refuses response bodies larger than HttpRequest::$max_response_bytes.
+ * Requests that carry a credential header (X-Plex-Token, Authorization, Cookie) never follow redirects, so the
+ * credential cannot be forwarded to another host; their 3xx replies are returned as they are.
+ *
+ * @phpstan-type Reply array{sent_headers: list<string>, reply: string|false, error: string, error_code: int, url: string, reply_http_code: int, reply_mime_type: ?string}
+ * @phpstan-type SuccessReply array{sent_headers: list<string>, reply: non-empty-string, error: string, error_code: int, url: string, reply_http_code: int, reply_mime_type: string}
  */
-class HttpRequest
+final class HttpRequest
 {
     public const METHOD_DELETE = 'DELETE';
     public const METHOD_GET = 'GET';
@@ -19,11 +26,35 @@ class HttpRequest
     public const METHOD_PUT = 'PUT';
     public const METHOD_UPLOAD = 'UPLOAD';
 
+    /** The value that replaces credentials in Reply['sent_headers']. */
+    public const REDACTED = '[redacted]';
+
+    /** The error reported when a reply body exceeds HttpRequest::$max_response_bytes. */
+    public const ERROR_TOO_LARGE = 'response body exceeds HttpRequest::$max_response_bytes';
+
+    /** Header names, in lower case, whose values are credentials. */
+    private const SENSITIVE_HEADERS = ['authorization', 'cookie', 'proxy-authorization', 'x-plex-token'];
+
+    /** Protocols that HttpRequest::$protocols may list. */
+    private const ALLOWED_PROTOCOLS = ['http', 'https'];
+
+    /** Path to a CA bundle (CURLOPT_CAINFO) used to verify TLS certificates, or null for curl's default. */
+    public static ?string $ca_bundle = null;
+    /** Seconds allowed for connecting; must be greater than zero. */
     public static int $connect_timeout = 3;
+    /** The largest reply body accepted, in bytes; must be greater than zero. */
+    public static int $max_response_bytes = 8 * 1024 * 1024;
+    /** Redirects followed by requests without credentials; zero or more. */
     public static int $max_redirects = 10;
-    /** @var non-empty-string Comma-separated protocols that redirects may use, see CURLOPT_REDIR_PROTOCOLS_STR. */
-    public static string $redirect_protocols = 'https';
-    public static int $timeout = 30; // seconds for the whole transfer, including connecting and redirects
+    /**
+     * Comma-separated protocols that requests and their redirects may use, from "http" and "https". Only widen this
+     * to "http,https" to talk to a local test server; Plex.tv is https only.
+     *
+     * @var non-empty-string
+     */
+    public static string $protocols = 'https';
+    /** Seconds allowed for the whole transfer, including connecting and redirects; must be greater than zero. */
+    public static int $timeout = 30;
     public static string $user_agent = 'php-plextv-api/' . Config::VERSION . ' (+https://github.com/carlbennett/php-plextv-api)';
 
     /**
@@ -42,20 +73,35 @@ class HttpRequest
     /**
      * Executes an HTTP request and returns the reply from the server. Uses Curl.
      *
-     * Initial headers include "Accept" and "User-Agent". The User-agent can be customized by changing HttpRequest::$user_agent.
+     * Initial headers include "Accept" and "User-Agent"; an extra header with the same name replaces an initial one.
+     * The User-agent can be customized by changing HttpRequest::$user_agent.
      *
      * @param string $method The HTTP request method (e.g. HttpRequest::METHOD_GET).
-     * @param string $url The URL to request.
+     * @param string $url The URL to request, using one of the protocols in HttpRequest::$protocols.
      * @param string $form_mime_type The MIME-type of the $form parameter, sent in the "Content-Type" HTTP request header.
      * @param ?array<string, mixed> $form The key-value pairs of form fields as an array, can be empty or null to disable form.
      * @param list<string> $extra_headers Extra HTTP headers as "Name: value" strings, appended to the initial headers.
-     * @return Reply An array containing the HTTP reply information.
-     * @throws \InvalidArgumentException if the method or URL is empty, or a header value contains CR, LF, or NUL characters.
+     * @return Reply An array containing the HTTP reply information. Credentials in 'sent_headers' are redacted.
+     * @throws \InvalidArgumentException if the method or URL is empty, the URL's protocol is not allowed, a header
+     *     value contains CR, LF, or NUL characters, or a setting such as HttpRequest::$timeout is out of range.
      */
-    public static function execute(string $method, string $url, string $form_mime_type = '', ?array $form = null, array $extra_headers = []): array
+    public static function execute(
+        string $method,
+        string $url,
+        string $form_mime_type = '',
+        #[\SensitiveParameter] ?array $form = null,
+        #[\SensitiveParameter] array $extra_headers = []
+    ): array
     {
         if ($method === '' || $url === '')
             throw new \InvalidArgumentException('HTTP method and URL must not be empty');
+
+        $protocols = self::protocols();
+        self::checkSettings();
+
+        $scheme = \parse_url($url, \PHP_URL_SCHEME);
+        if (!\is_string($scheme) || !\in_array(\strtolower($scheme), $protocols, true))
+            throw new \InvalidArgumentException('URL protocol is not allowed, see HttpRequest::$protocols');
 
         foreach (\array_merge([$form_mime_type, self::$user_agent], $extra_headers) as $value)
         {
@@ -64,16 +110,28 @@ class HttpRequest
         }
 
         if (self::$handler !== null)
-            return (self::$handler)($method, $url, $form_mime_type, $form, $extra_headers);
+        {
+            $reply = (self::$handler)($method, $url, $form_mime_type, $form, $extra_headers);
+            $reply['sent_headers'] = self::redactHeaders($reply['sent_headers']);
+            return $reply;
+        }
 
+        $credentials = self::hasCredentials($extra_headers);
         $curl = \curl_init();
+
+        \curl_setopt($curl, \CURLOPT_PROTOCOLS_STR, \implode(',', $protocols));
+        \curl_setopt($curl, \CURLOPT_REDIR_PROTOCOLS_STR, \implode(',', $protocols));
+        \curl_setopt($curl, \CURLOPT_SSL_VERIFYPEER, true);
+        \curl_setopt($curl, \CURLOPT_SSL_VERIFYHOST, 2);
+        $ca_bundle = self::$ca_bundle;
+        if ($ca_bundle !== null && $ca_bundle !== '')
+            \curl_setopt($curl, \CURLOPT_CAINFO, $ca_bundle);
 
         \curl_setopt($curl, \CURLOPT_CONNECTTIMEOUT, self::$connect_timeout);
         \curl_setopt($curl, \CURLOPT_TIMEOUT, self::$timeout);
-        \curl_setopt($curl, \CURLOPT_FOLLOWLOCATION, true);
+        // curl re-sends custom headers such as X-Plex-Token to every redirect target, whatever its host
+        \curl_setopt($curl, \CURLOPT_FOLLOWLOCATION, !$credentials);
         \curl_setopt($curl, \CURLOPT_MAXREDIRS, self::$max_redirects);
-        \curl_setopt($curl, \CURLOPT_REDIR_PROTOCOLS_STR, self::$redirect_protocols);
-        \curl_setopt($curl, \CURLOPT_POSTREDIR, 7); // accepted form-field redirect methods: 7 = 301, 302, 303
         \curl_setopt($curl, \CURLOPT_URL, $url);
 
         if ($method === self::METHOD_HEAD)
@@ -88,7 +146,7 @@ class HttpRequest
             'Pragma: no-cache',
             \sprintf('User-Agent: %s', self::$user_agent),
         ];
-        $headers = \array_merge($init_headers, $extra_headers);
+        $headers = self::mergeHeaders($init_headers, $extra_headers);
 
         if ($form)
         {
@@ -115,19 +173,126 @@ class HttpRequest
         }
 
         \curl_setopt($curl, \CURLOPT_HTTPHEADER, $headers);
-        \curl_setopt($curl, \CURLOPT_RETURNTRANSFER, true);
+
+        // Collect the body ourselves, so a reply without a Content-Length cannot exceed the limit either.
+        $max_bytes = self::$max_response_bytes;
+        $body = '';
+        $too_large = false;
+        \curl_setopt($curl, \CURLOPT_MAXFILESIZE_LARGE, $max_bytes);
+        \curl_setopt($curl, \CURLOPT_WRITEFUNCTION, function ($curl, string $chunk) use (&$body, &$too_large, $max_bytes): int {
+            $length = \strlen($chunk);
+            if (\strlen($body) + $length > $max_bytes)
+            {
+                $too_large = true;
+                return 0; // a short count makes curl abort the transfer
+            }
+
+            $body .= $chunk;
+            return $length;
+        });
+
+        $ok = \curl_exec($curl);
+        $error_code = \curl_errno($curl);
+        if ($too_large || $error_code === \CURLE_FILESIZE_EXCEEDED)
+        {
+            $ok = false;
+            $error_code = \CURLE_FILESIZE_EXCEEDED;
+            $body = '';
+        }
 
         $return = [];
-        $return['sent_headers'] = $headers;
-        $reply = \curl_exec($curl);
-        $return['reply'] = \is_string($reply) ? $reply : false;
-        $return['error'] = $return['reply'] === false ? \curl_error($curl) : '';
+        $return['sent_headers'] = self::redactHeaders($headers);
+        $return['reply'] = $ok === true ? $body : false;
+        $return['error'] = $return['reply'] !== false ? '' : ($error_code === \CURLE_FILESIZE_EXCEEDED ? self::ERROR_TOO_LARGE : \curl_error($curl));
+        $return['error_code'] = $return['reply'] !== false ? 0 : $error_code;
         $return['url'] = \curl_getinfo($curl, \CURLINFO_EFFECTIVE_URL);
         $return['reply_http_code'] = \curl_getinfo($curl, \CURLINFO_RESPONSE_CODE);
         $mime_type = \curl_getinfo($curl, \CURLINFO_CONTENT_TYPE); // false, not null, when the transfer failed
         $return['reply_mime_type'] = \is_string($mime_type) ? $mime_type : null;
 
         return $return;
+    }
+
+    /**
+     * Replaces the values of credential headers, such as X-Plex-Token, with HttpRequest::REDACTED.
+     *
+     * @param list<string> $headers Headers as "Name: value" strings.
+     * @return list<string>
+     */
+    public static function redactHeaders(#[\SensitiveParameter] array $headers): array
+    {
+        return \array_map(
+            fn (string $header): string => self::isCredential($header) ? \strstr($header, ':', true) . ': ' . self::REDACTED : $header,
+            $headers
+        );
+    }
+
+    /**
+     * @param list<string> $headers
+     */
+    private static function hasCredentials(#[\SensitiveParameter] array $headers): bool
+    {
+        foreach ($headers as $header)
+        {
+            if (self::isCredential($header)) return true;
+        }
+
+        return false;
+    }
+
+    private static function isCredential(#[\SensitiveParameter] string $header): bool
+    {
+        $name = \strstr($header, ':', true);
+        return $name !== false && \in_array(\strtolower(\trim($name)), self::SENSITIVE_HEADERS, true);
+    }
+
+    /**
+     * @param list<string> $init_headers
+     * @param list<string> $extra_headers
+     * @return list<string> The initial headers that no extra header replaces, followed by the extra headers.
+     */
+    private static function mergeHeaders(array $init_headers, #[\SensitiveParameter] array $extra_headers): array
+    {
+        $names = [];
+        foreach ($extra_headers as $header)
+            $names[\strtolower(\trim((string) \strstr($header, ':', true)))] = true;
+
+        $kept = \array_filter($init_headers, fn (string $header): bool => !isset($names[\strtolower((string) \strstr($header, ':', true))]));
+        return \array_merge(\array_values($kept), $extra_headers);
+    }
+
+    /**
+     * @return non-empty-list<string> The protocols in HttpRequest::$protocols, in lower case.
+     * @throws \InvalidArgumentException if it lists a protocol other than http or https.
+     */
+    private static function protocols(): array
+    {
+        $protocols = [];
+        foreach (\explode(',', self::$protocols) as $protocol)
+        {
+            $protocol = \strtolower(\trim($protocol));
+            if (!\in_array($protocol, self::ALLOWED_PROTOCOLS, true))
+                throw new \InvalidArgumentException('HttpRequest::$protocols may only list http and https');
+
+            $protocols[] = $protocol;
+        }
+
+        return $protocols;
+    }
+
+    /**
+     * @throws \InvalidArgumentException if a timeout or limit is out of range; curl treats a zero timeout as none.
+     */
+    private static function checkSettings(): void
+    {
+        if (self::$connect_timeout <= 0)
+            throw new \InvalidArgumentException('HttpRequest::$connect_timeout must be greater than zero');
+        if (self::$timeout <= 0)
+            throw new \InvalidArgumentException('HttpRequest::$timeout must be greater than zero');
+        if (self::$max_redirects < 0)
+            throw new \InvalidArgumentException('HttpRequest::$max_redirects must not be negative');
+        if (self::$max_response_bytes <= 0)
+            throw new \InvalidArgumentException('HttpRequest::$max_response_bytes must be greater than zero');
     }
 
     /**
@@ -143,7 +308,8 @@ class HttpRequest
     public static function expectReply(array $reply, string $mime_type, array $http_codes = [200]): string
     {
         if ($reply['reply'] === false)
-            throw new PlexTvAPIException(\sprintf('HTTP request failed: %s', $reply['error'] !== '' ? $reply['error'] : 'unknown error'));
+            // curl_error() text can echo the URL, so report the generic description of the error code instead
+            throw new PlexTvAPIException(\sprintf('HTTP request failed: %s', $reply['error_code'] > 0 ? \curl_strerror($reply['error_code']) : 'unknown error'));
 
         if (!\in_array($reply['reply_http_code'], $http_codes, true))
             throw new PlexTvAPIException(\sprintf('unexpected HTTP response code: %d', $reply['reply_http_code']));
@@ -157,7 +323,7 @@ class HttpRequest
             throw new PlexTvAPIException('HTTP response has no Content-Type');
 
         if ($reply_mime_type !== \strtolower($mime_type))
-            throw new PlexTvAPIException(\sprintf('unexpected MIME-type returned: %s', $reply_mime_type));
+            throw new PlexTvAPIException(\sprintf('unexpected MIME-type returned: %s', self::printable($reply_mime_type)));
 
         foreach ($params as $param)
         {
@@ -167,5 +333,15 @@ class HttpRequest
         }
 
         return '';
+    }
+
+    /**
+     * Makes a value from a server safe to put in an exception message: control characters are removed and the
+     * result is at most 100 characters long.
+     */
+    public static function printable(string $value): string
+    {
+        $value = (string) \preg_replace('/[\x00-\x1F\x7F]+/', '', $value);
+        return \strlen($value) > 100 ? \substr($value, 0, 97) . '...' : $value;
     }
 }

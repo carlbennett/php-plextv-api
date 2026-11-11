@@ -16,8 +16,9 @@ class Auth
     public static string $forward_url_endpoint = '/plex/auth';
 
     /**
-     * The scheme and host to return users to after Plex.tv authentication, such as "https://example.com". When null,
-     * getForwardUrl() uses the current request, which trusts the client-supplied Host header; set this in production.
+     * The absolute URL of your app to return users to after Plex.tv authentication, such as "https://example.com".
+     * It must use https; plain http is accepted only for localhost. getForwardUrl() requires it, because building the
+     * URL from the request would trust the client-supplied Host header.
      */
     public static ?string $forward_url_base = null;
 
@@ -69,27 +70,28 @@ class Auth
     /**
      * Generates the url to send the user back to us after Plex.tv authentication.
      *
-     * Uses Auth::$forward_url_base if set, otherwise the scheme and host of the current request.
-     *
-     * @return string The fully qualified url at our host.
-     * @throws PlexTvAPIException if no host is configured and the current request has none.
+     * @return string Auth::$forward_url_base followed by Auth::$forward_url_endpoint.
+     * @throws PlexTvAPIException if Auth::$forward_url_base is not set, or is not an absolute https URL (or an http
+     *     URL for localhost) without credentials, query, or fragment.
      */
     public static function getForwardUrl(): string
     {
+        $base = self::$forward_url_base;
+        if ($base === null || $base === '')
+            throw new PlexTvAPIException('Auth::$forward_url_base must be set to the absolute https URL of your app');
+
+        $parts = \preg_match('/[\x00-\x20\x7F]/', $base) === 0 ? \parse_url($base) : false;
+        $scheme = \strtolower($parts['scheme'] ?? '');
+        $host = \strtolower(\trim($parts['host'] ?? '', '[]'));
+        $local = \in_array($host, ['localhost', '127.0.0.1', '::1'], true);
+
+        if ($parts === false || $host === '' || isset($parts['user']) || isset($parts['pass'])
+            || isset($parts['query']) || isset($parts['fragment'])
+            || !($scheme === 'https' || ($scheme === 'http' && $local)))
+            throw new PlexTvAPIException('Auth::$forward_url_base must be an absolute https URL without credentials, query, or fragment');
+
         $endpoint = \str_starts_with(self::$forward_url_endpoint, '/') ? self::$forward_url_endpoint : '/' . self::$forward_url_endpoint;
-
-        if (self::$forward_url_base !== null)
-            return \rtrim(self::$forward_url_base, '/') . $endpoint;
-
-        $host = $_SERVER['HTTP_HOST'] ?? '';
-        if ($host === '') $host = $_SERVER['SERVER_NAME'] ?? '';
-        if ($host === '')
-            throw new PlexTvAPIException('cannot determine our host, set Auth::$forward_url_base');
-
-        $https = \strtolower((string) ($_SERVER['HTTPS'] ?? ''));
-        $scheme = ($https !== '' && $https !== 'off') ? 'https' : 'http';
-
-        return \sprintf('%s://%s%s', $scheme, $host, $endpoint);
+        return \rtrim($base, '/') . $endpoint;
     }
 
     /**
@@ -101,7 +103,7 @@ class Auth
      * @param string $app_name The name of our application.
      * @return string The fully qualified url to send the user to for authenticating with Plex.tv.
      */
-    public static function getInteractiveAuthUrl(string $client_id, string $pin_code, string $forward_url, string $app_name): string
+    public static function getInteractiveAuthUrl(string $client_id, #[\SensitiveParameter] string $pin_code, string $forward_url, string $app_name): string
     {
         $args = [
             'clientID' => $client_id,
@@ -120,10 +122,10 @@ class Auth
      * @return ?string The user's access token, or null if the user has not signed in yet.
      * @throws PlexTvAPIException if the PIN id is not numeric, or the request fails.
      */
-    public static function verifyPINCode(string $pin_id, string $pin_code): ?string
+    public static function verifyPINCode(#[\SensitiveParameter] string $pin_id, #[\SensitiveParameter] string $pin_code): ?string
     {
         if (!\ctype_digit($pin_id))
-            throw new PlexTvAPIException(\sprintf('PIN id must be numeric, got: %s', $pin_id));
+            throw new PlexTvAPIException('PIN id must be numeric');
 
         $args = [];
         $args['code'] = $pin_code;
@@ -149,7 +151,7 @@ class Auth
      * @param string $user_access_token The stored access token.
      * @return bool True if access token is valid, false otherwise.
      */
-    public static function verifyUserAccessToken(string $user_access_token): bool
+    public static function verifyUserAccessToken(#[\SensitiveParameter] string $user_access_token): bool
     {
         $args = [];
         $args['X-Plex-Product'] = Config::$product;
@@ -158,8 +160,9 @@ class Auth
         $reply = HttpRequest::execute(HttpRequest::METHOD_GET, $url, '', null, ['X-Plex-Token: ' . $user_access_token]);
 
         if ($reply['reply'] === false)
-            throw new PlexTvAPIException(\sprintf('HTTP request failed: %s', $reply['error'] !== '' ? $reply['error'] : 'unknown error'));
+            throw new PlexTvAPIException(\sprintf('HTTP request failed: %s', $reply['error_code'] > 0 ? \curl_strerror($reply['error_code']) : 'unknown error'));
 
+        // a redirect is not followed, because it would carry the token; it is reported below as unexpected
         if ($reply['reply_http_code'] == 401)
             return false;
 

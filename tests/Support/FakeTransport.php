@@ -15,7 +15,7 @@ class FakeTransport
     /** @var list<Request> */
     public array $requests = [];
 
-    /** @var list<array{error: string, reply: string|false, reply_http_code: int, reply_mime_type: ?string}> */
+    /** @var list<array{error: string, error_code: int, reply: string|false, reply_http_code: int, reply_mime_type: ?string}> */
     private array $replies = [];
 
     public static function install(): self
@@ -30,10 +30,15 @@ class FakeTransport
         HttpRequest::$handler = null;
     }
 
-    public function queue(int $code, ?string $mime_type = null, string|false $body = '', string $error = ''): self
+    /**
+     * @param string|false $body The reply body, or false for a transport failure.
+     * @param int $error_code The curl error code of a transport failure; defaults to "couldn't connect".
+     */
+    public function queue(int $code, ?string $mime_type = null, string|false $body = '', string $error = '', int $error_code = 0): self
     {
         $this->replies[] = [
             'error' => $error,
+            'error_code' => $body === false && $error_code === 0 ? \CURLE_COULDNT_CONNECT : $error_code,
             'reply' => $body,
             'reply_http_code' => $code,
             'reply_mime_type' => $mime_type,
@@ -48,6 +53,8 @@ class FakeTransport
      */
     public function handle(string $method, string $url, string $form_mime_type, ?array $form, array $extra_headers): array
     {
+        self::assertTokenOnlyInHeader($url, $form, $extra_headers);
+
         $this->requests[] = [
             'method' => $method,
             'url' => $url,
@@ -61,6 +68,25 @@ class FakeTransport
             throw new \LogicException(\sprintf('no reply queued for %s %s', $method, $url));
 
         return ['sent_headers' => $extra_headers, 'url' => $url] + $reply;
+    }
+
+    /**
+     * Fails the test run if a token sent in the X-Plex-Token header also appears in the URL or the form.
+     *
+     * @param ?array<string, mixed> $form
+     * @param list<string> $headers
+     */
+    private static function assertTokenOnlyInHeader(string $url, ?array $form, array $headers): void
+    {
+        foreach ($headers as $header)
+        {
+            if (\stripos($header, 'X-Plex-Token:') !== 0) continue;
+
+            $token = \trim(\substr($header, \strlen('X-Plex-Token:')));
+            $form_text = \var_export($form, true);
+            if ($token !== '' && (\str_contains($url, $token) || \str_contains(\rawurldecode($url), $token) || \str_contains($form_text, $token)))
+                throw new \LogicException('a token was sent outside the X-Plex-Token header');
+        }
     }
 
     /**
