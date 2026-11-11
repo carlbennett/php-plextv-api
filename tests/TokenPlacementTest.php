@@ -3,6 +3,7 @@
 namespace CarlBennett\PlexTvAPI\Tests;
 
 use \CarlBennett\PlexTvAPI\Account\Account;
+use \CarlBennett\PlexTvAPI\Account\Webhooks;
 use \CarlBennett\PlexTvAPI\Auth\Auth;
 use \CarlBennett\PlexTvAPI\Devices\Device;
 use \CarlBennett\PlexTvAPI\Exceptions\PlexTvAPIException;
@@ -30,6 +31,10 @@ class TokenPlacementTest extends ApiTestCase
     {
         return [
             'Account\Account::get' => [fn (#[\SensitiveParameter] string $token) => Account::get($token), 'application/json', Fixture::read('account/user.json')],
+            'Account\Webhooks::get' => [fn (#[\SensitiveParameter] string $token) => Webhooks::get($token), 'application/json', '[{"url":"https://hooks.example/a"}]'],
+            'Account\Webhooks::set' => [fn (#[\SensitiveParameter] string $token) => Webhooks::set($token, ['https://hooks.example/a']), 'application/json', '{}'],
+            'Account\Webhooks::add' => [fn (#[\SensitiveParameter] string $token) => Webhooks::add($token, 'https://hooks.example/a'), 'application/json', '[{"url":"https://hooks.example/a"}]'],
+            'Account\Webhooks::remove' => [fn (#[\SensitiveParameter] string $token) => Webhooks::remove($token, 'https://hooks.example/b'), 'application/json', '[{"url":"https://hooks.example/a"}]'],
             'Auth::verifyUserAccessToken' => [fn (#[\SensitiveParameter] string $token) => Auth::verifyUserAccessToken($token), 'application/json', '{}'],
             'Devices\Device::getDevices' => [fn (#[\SensitiveParameter] string $token) => Device::getDevices($token), 'application/json', Fixture::read('devices/devices.json')],
             'Devices\Device::delete' => [fn (#[\SensitiveParameter] string $token) => Device::delete($token, 1), 'application/json', '{}'],

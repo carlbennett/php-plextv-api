@@ -98,6 +98,19 @@ class HttpRequestTest extends TestCase
         $this->assertSame(['a' => '1', 'b' => 'x y'], $echo['post']);
     }
 
+    public function testListFieldsAreSentAsRepeatedBrackets(): void
+    {
+        $echo = $this->echo(HttpRequest::execute(HttpRequest::METHOD_POST, self::$server->url('/echo'), '', ['urls' => ['https://a/1', 'https://b/2'], 'x' => true]));
+        $this->assertSame('urls%5B%5D=https%3A%2F%2Fa%2F1&urls%5B%5D=https%3A%2F%2Fb%2F2&x=1', $echo['body']);
+        $this->assertSame(['urls' => ['https://a/1', 'https://b/2'], 'x' => '1'], $echo['post']);
+    }
+
+    public function testEmptyListFieldIsSentEmpty(): void
+    {
+        $this->assertSame('urls%5B%5D=', HttpRequest::encodeForm('', ['urls' => []]));
+        $this->assertSame('a%5Bb%5D=1&n=0', HttpRequest::encodeForm('', ['a' => ['b' => 1], 'skip' => null, 'n' => 0]));
+    }
+
     public function testFormIsSentAsJsonWhenRequested(): void
     {
         $form = ['server_id' => 'abc', 'shared_server' => ['library_section_ids' => [1, 2]], 'url' => 'https://x/y'];

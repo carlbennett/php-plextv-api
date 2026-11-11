@@ -41,6 +41,8 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
 - `HttpRequest::encodeForm()`, and JSON request bodies for an `application/json` form MIME type.
 - `Devices\Device::getDevices($token)` lists the devices signed in to the account (`GET /api/v2/devices`), and
   `Device::delete($token, $id)` signs one out (`DELETE /api/v2/devices/{id}`).
+- `Account\Webhooks::get()`, `set()`, `add()`, and `remove()` manage the account's webhooks
+  (`/api/v2/user/webhooks`, Plex Pass). New URLs must be https unless `allowInsecure: true` is passed.
 - `Auth\Secret` holds tokens returned by the API, such as a server's access token, so that dumps, string casts,
   JSON, and serialization never reveal them; `reveal()` returns the value.
 - Every Plex.tv request sends `X-Plex-Product`, `X-Plex-Version`, `X-Plex-Platform`, `X-Plex-Platform-Version`,
@@ -64,6 +66,8 @@ from 1.0.0 onwards. See [UPGRADE.md](UPGRADE.md) for how to move from 0.x.
 - Exception messages for failed transfers no longer include curl's error text, which can echo the URL.
 - Token, PIN and password parameters are marked `#[\SensitiveParameter]`, so they do not appear in stack traces.
 - `HttpRequest` is final.
+- A urlencoded form field holding a list is sent as repeated `name[]=value` fields (and an empty list as `name[]=`)
+  instead of `name[0]=value`.
 - `Sharing\UserServer`'s JSON has `lastSeenAt` as an ISO-8601 string, and `lastSeenAt` and `numLibraries` are
   optional.
 - Requests go through one internal helper that builds URLs from a fixed `https://plex.tv` origin, percent-encodes

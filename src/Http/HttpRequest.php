@@ -230,6 +230,9 @@ final class HttpRequest
      * Encodes a form body for its Content-Type: JSON for application/json (and +json types), otherwise
      * application/x-www-form-urlencoded. Multipart bodies are encoded by curl and are not handled here.
      *
+     * In a urlencoded body, a list of scalars is sent as repeated "name[]=value" fields, and an empty list as a single
+     * empty "name[]=" field, so that a list can be cleared. Other values are encoded by http_build_query().
+     *
      * @param array<string, mixed> $form
      * @throws \JsonException if a JSON body cannot be encoded.
      */
@@ -239,7 +242,25 @@ final class HttpRequest
         if ($type === 'application/json' || \str_ends_with($type, '+json'))
             return \json_encode($form, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION);
 
-        return \http_build_query($form, '', '&');
+        $fields = [];
+        foreach ($form as $name => $value)
+        {
+            $is_scalar_list = \is_array($value) && \array_is_list($value)
+                && \array_filter($value, fn (mixed $item): bool => !\is_scalar($item)) === [];
+
+            if (!$is_scalar_list)
+            {
+                $fields[] = \http_build_query([$name => $value], '', '&');
+                continue;
+            }
+
+            $field = \urlencode($name . '[]') . '=';
+            if ($value === []) $fields[] = $field;
+            foreach ($value as $item)
+                $fields[] = $field . \urlencode(\is_bool($item) ? (string) (int) $item : (string) $item);
+        }
+
+        return \implode('&', \array_filter($fields, fn (string $field): bool => $field !== ''));
     }
 
     /**
