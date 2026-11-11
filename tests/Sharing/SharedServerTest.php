@@ -100,7 +100,7 @@ class SharedServerTest extends ApiTestCase
     public function testInviteWithAllLibrariesAndDefaultSettings(): void
     {
         $this->transport->queue(201, 'application/xml', Fixture::read('sharing/shared-server-invite.xml'));
-        SharedServer::invite(self::TOKEN, self::MACHINE, 'dave', []);
+        SharedServer::invite(self::TOKEN, self::MACHINE, 'dave', SharedServer::ALL_LIBRARIES);
 
         $request = $this->transport->lastRequest();
         $this->assertNotNull($request['form']);
@@ -113,7 +113,7 @@ class SharedServerTest extends ApiTestCase
     {
         $this->transport->queue(200, 'application/xml', '<MediaContainer size="0"/>');
         $this->expectException(UnexpectedResponseException::class);
-        SharedServer::invite(self::TOKEN, self::MACHINE, 'dave', []);
+        SharedServer::invite(self::TOKEN, self::MACHINE, 'dave', [1]);
     }
 
     public function testUpdate(): void
@@ -133,7 +133,11 @@ class SharedServerTest extends ApiTestCase
     public function testUpdateWithSettings(): void
     {
         $this->transport->queue(204);
-        SharedServer::update(self::TOKEN, self::MACHINE, 9001, [], new SharingSettings(allowTuners: true));
+        SharedServer::update(self::TOKEN, self::MACHINE, 9001, SharedServer::ALL_LIBRARIES, new SharingSettings(allowTuners: true));
+
+        $form = $this->transport->lastRequest()['form'];
+        $this->assertIsArray($form);
+        $this->assertSame([], $form['shared_server']['library_section_ids'] ?? null);
 
         $form = $this->transport->lastRequest()['form'];
         $this->assertIsArray($form);
@@ -155,7 +159,7 @@ class SharedServerTest extends ApiTestCase
     public static function missingShareProvider(): array
     {
         return [
-            'update' => [fn (#[\SensitiveParameter] string $token) => SharedServer::update($token, self::MACHINE, 9999, [])],
+            'update' => [fn (#[\SensitiveParameter] string $token) => SharedServer::update($token, self::MACHINE, 9999, [1])],
             'remove' => [fn (#[\SensitiveParameter] string $token) => SharedServer::remove($token, self::MACHINE, 9999)],
         ];
     }
@@ -182,9 +186,13 @@ class SharedServerTest extends ApiTestCase
             'machine id with slash' => [fn () => LibrarySection::getSections($t, 'a/b')],
             'machine id empty' => [fn () => SharedServer::remove($t, '', 1)],
             'zero share id' => [fn () => SharedServer::remove($t, self::MACHINE, 0)],
-            'negative share id' => [fn () => SharedServer::update($t, self::MACHINE, -1, [])],
-            'empty invitee' => [fn () => SharedServer::invite($t, self::MACHINE, '  ', [])],
-            'invitee with newline' => [fn () => SharedServer::invite($t, self::MACHINE, "a\nb", [])],
+            'negative share id' => [fn () => SharedServer::update($t, self::MACHINE, -1, [1])],
+            'empty invitee' => [fn () => SharedServer::invite($t, self::MACHINE, '  ', [1])],
+            'invitee with newline' => [fn () => SharedServer::invite($t, self::MACHINE, "a\nb", [1])],
+            // an empty list must not mean "every library"; that needs SharedServer::ALL_LIBRARIES
+            'empty section list on invite' => [fn () => SharedServer::invite($t, self::MACHINE, 'dave', self::untyped('[]'))],
+            'empty section list on update' => [fn () => SharedServer::update($t, self::MACHINE, 1, self::untyped('[]'))],
+            'other string instead of ids' => [fn () => SharedServer::update($t, self::MACHINE, 1, self::untyped('"everything"'))],
             'zero section id' => [fn () => SharedServer::invite($t, self::MACHINE, 'dave', [0])],
             // untyped callers bypass PHPStan, so the runtime check must catch these
             'string section id' => [fn () => SharedServer::update($t, self::MACHINE, 1, self::untyped('["1"]'))],

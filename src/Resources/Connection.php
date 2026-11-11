@@ -15,6 +15,7 @@ final readonly class Connection implements \JsonSerializable
 {
     private string $address;
     private bool $ipv6;
+    private bool $privateAddress;
     private bool $local;
     private int $port;
     private string $protocol;
@@ -25,7 +26,7 @@ final readonly class Connection implements \JsonSerializable
      * @param array<mixed> $data A connection object from /api/v2/resources.
      * @throws UnexpectedResponseException if a field is missing or invalid, or the URI is unsafe.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'Connection');
         $this->address = $attributes->nonEmptyString('address');
@@ -48,6 +49,8 @@ final readonly class Connection implements \JsonSerializable
 
         if ($scheme !== $this->protocol)
             throw new UnexpectedResponseException('Connection has a protocol attribute that does not match its uri');
+
+        $this->privateAddress = self::isPrivateHost($parts['host']);
     }
 
     /**
@@ -85,6 +88,43 @@ final readonly class Connection implements \JsonSerializable
     public function isSecure(): bool
     {
         return $this->protocol === 'https';
+    }
+
+    /**
+     * @return bool Whether the URI's host is a loopback, private, link-local, or other reserved address, or a name
+     *     known to stand for one ("localhost", or a plex.direct name that encodes such an address). Other names are
+     *     not resolved.
+     */
+    public function isPrivateAddress(): bool
+    {
+        return $this->privateAddress;
+    }
+
+    /**
+     * Classifies a host name or IP literal without resolving it.
+     */
+    public static function isPrivateHost(string $host): bool
+    {
+        $host = \strtolower(\rtrim(\trim($host, '[]'), '.'));
+        if ($host === 'localhost' || \str_ends_with($host, '.localhost')) return true;
+
+        // plex.direct names encode the address in their first label: 192-168-1-10.<hash>.plex.direct
+        if (\str_ends_with($host, '.plex.direct'))
+        {
+            $label = \explode('.', $host)[0];
+            $ipv4 = \str_replace('-', '.', $label);
+            $ipv6 = \str_replace('-', ':', $label);
+            if (\filter_var($ipv4, \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV4) !== false) $host = $ipv4;
+            else if (\filter_var($ipv6, \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6) !== false) $host = $ipv6;
+        }
+
+        if (\filter_var($host, \FILTER_VALIDATE_IP) === false) return false;
+
+        // carrier-grade NAT space (100.64.0.0/10), used by overlay networks such as Tailscale, is not public either
+        $long = \ip2long($host);
+        if ($long !== false && ($long & 0xFFC00000) === 0x64400000) return true;
+
+        return \filter_var($host, \FILTER_VALIDATE_IP, \FILTER_FLAG_NO_PRIV_RANGE | \FILTER_FLAG_NO_RES_RANGE) === false;
     }
 
     public function isIPv6(): bool

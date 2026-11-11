@@ -119,7 +119,7 @@ $movies = array_filter(LibrarySection::getSections($token, $machine_id), fn ($s)
 $ids = array_values(array_map(fn ($s) => $s->getId(), $movies));
 
 $share = SharedServer::invite($token, $machine_id, 'friend@example.com', $ids, new SharingSettings(allowSync: true));
-SharedServer::update($token, $machine_id, $share->getId(), []); // an empty list shares every library
+SharedServer::update($token, $machine_id, $share->getId(), SharedServer::ALL_LIBRARIES);
 SharedServer::remove($token, $machine_id, $share->getId());     // irreversible
 ```
 

@@ -20,7 +20,7 @@ final readonly class SharedSection implements \JsonSerializable
      * @param array<mixed> $data The attributes of a Section element inside a SharedServer.
      * @throws UnexpectedResponseException if id is missing, or an attribute has the wrong type.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'Section');
         $this->id = $attributes->int('id');

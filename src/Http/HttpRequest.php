@@ -63,7 +63,11 @@ final class HttpRequest
      * Replaces the curl transport when set. It receives the same arguments as execute() and must return the same
      * array shape. Intended for tests; leave null in production.
      *
-     * @var (\Closure(string, string, string, ?array<string, mixed>, list<string>): Reply)|null
+     * It receives the request before any of the transport's protections (protocol limits, TLS verification, redirect
+     * policy, size limit) apply, so any code that sets it sees tokens in the clear: never set it outside tests.
+     *
+     * @internal
+     * @var (\Closure(string, string, string, ?array<string, mixed>, list<string>, bool): Reply)|null
      */
     public static ?\Closure $handler = null;
 
@@ -83,16 +87,19 @@ final class HttpRequest
      * @param string $form_mime_type The MIME-type of the $form parameter, sent in the "Content-Type" HTTP request header.
      * @param ?array<string, mixed> $form The key-value pairs of form fields as an array, can be empty or null to disable form.
      * @param list<string> $extra_headers Extra HTTP headers as "Name: value" strings, appended to the initial headers.
+     * @param bool $redact_query Whether the URL's query string holds a secret, such as a PIN code. If so, redirects
+     *     are not followed (as for a request with a credential header), and the query is redacted in Reply['url'].
      * @return Reply An array containing the HTTP reply information. Credentials in 'sent_headers' are redacted.
      * @throws \InvalidArgumentException if the method or URL is empty, the URL's protocol is not allowed, a header
      *     value contains CR, LF, or NUL characters, or a setting such as HttpRequest::$timeout is out of range.
      */
     public static function execute(
         string $method,
-        string $url,
+        #[\SensitiveParameter] string $url,
         string $form_mime_type = '',
         #[\SensitiveParameter] ?array $form = null,
-        #[\SensitiveParameter] array $extra_headers = []
+        #[\SensitiveParameter] array $extra_headers = [],
+        bool $redact_query = false
     ): array
     {
         if ($method === '' || $url === '')
@@ -113,8 +120,9 @@ final class HttpRequest
 
         if (self::$handler !== null)
         {
-            $reply = (self::$handler)($method, $url, $form_mime_type, $form, $extra_headers);
+            $reply = (self::$handler)($method, $url, $form_mime_type, $form, $extra_headers, $redact_query);
             $reply['sent_headers'] = self::redactHeaders($reply['sent_headers']);
+            if ($redact_query) $reply['url'] = self::redactQuery($reply['url']);
             return $reply;
         }
 
@@ -132,7 +140,7 @@ final class HttpRequest
         \curl_setopt($curl, \CURLOPT_CONNECTTIMEOUT, self::$connect_timeout);
         \curl_setopt($curl, \CURLOPT_TIMEOUT, self::$timeout);
         // curl re-sends custom headers such as X-Plex-Token to every redirect target, whatever its host
-        \curl_setopt($curl, \CURLOPT_FOLLOWLOCATION, !$credentials);
+        \curl_setopt($curl, \CURLOPT_FOLLOWLOCATION, !$credentials && !$redact_query);
         \curl_setopt($curl, \CURLOPT_MAXREDIRS, self::$max_redirects);
         \curl_setopt($curl, \CURLOPT_URL, $url);
 
@@ -217,7 +225,8 @@ final class HttpRequest
         $return['reply'] = $ok === true ? $body : false;
         $return['error'] = $return['reply'] !== false ? '' : ($error_code === \CURLE_FILESIZE_EXCEEDED ? self::ERROR_TOO_LARGE : \curl_error($curl));
         $return['error_code'] = $return['reply'] !== false ? 0 : $error_code;
-        $return['url'] = \curl_getinfo($curl, \CURLINFO_EFFECTIVE_URL);
+        $effective_url = (string) \curl_getinfo($curl, \CURLINFO_EFFECTIVE_URL);
+        $return['url'] = $redact_query ? self::redactQuery($effective_url) : $effective_url;
         $return['reply_http_code'] = \curl_getinfo($curl, \CURLINFO_RESPONSE_CODE);
         $mime_type = \curl_getinfo($curl, \CURLINFO_CONTENT_TYPE); // false, not null, when the transfer failed
         $return['reply_mime_type'] = \is_string($mime_type) ? $mime_type : null;
@@ -268,7 +277,7 @@ final class HttpRequest
      *
      * @return ?int The seconds to wait, zero or more, or null if the value is not understood.
      */
-    public static function parseRetryAfter(string $value): ?int
+    public static function parseRetryAfter(#[\SensitiveParameter] string $value): ?int
     {
         $value = \trim($value);
         if (\preg_match('/^\d{1,9}$/', $value) === 1) return (int) $value;
@@ -276,6 +285,15 @@ final class HttpRequest
 
         $date = \DateTimeImmutable::createFromFormat('D, d M Y H:i:s \G\M\T', $value, new \DateTimeZone('UTC'));
         return $date === false ? null : \max(0, $date->getTimestamp() - \time());
+    }
+
+    /**
+     * Replaces the query string of a URL with HttpRequest::REDACTED.
+     */
+    public static function redactQuery(#[\SensitiveParameter] string $url): string
+    {
+        $query_at = \strpos($url, '?');
+        return $query_at === false ? $url : \substr($url, 0, $query_at) . '?' . self::REDACTED;
     }
 
     /**
@@ -369,7 +387,7 @@ final class HttpRequest
      * @throws TransportException if the request did not complete.
      * @throws HttpException (or the subclass for the status code) if the status code is not expected.
      */
-    public static function expectStatus(array $reply, array $http_codes = [200], string $context = ''): void
+    public static function expectStatus(#[\SensitiveParameter] array $reply, array $http_codes = [200], string $context = ''): void
     {
         $prefix = $context !== '' ? $context . ': ' : '';
 
@@ -402,7 +420,7 @@ final class HttpRequest
      * @throws UnexpectedResponseException if the body is empty or not of the expected MIME-type.
      * @phpstan-assert SuccessReply $reply
      */
-    public static function expectReply(array $reply, string $mime_type, array $http_codes = [200], string $context = ''): string
+    public static function expectReply(#[\SensitiveParameter] array $reply, string $mime_type, array $http_codes = [200], string $context = ''): string
     {
         self::expectStatus($reply, $http_codes, $context);
         $prefix = $context !== '' ? $context . ': ' : '';
@@ -432,7 +450,7 @@ final class HttpRequest
      * Makes a value from a server safe to put in an exception message: control characters are removed and the
      * result is at most 100 characters long.
      */
-    public static function printable(string $value): string
+    public static function printable(#[\SensitiveParameter] string $value): string
     {
         $value = (string) \preg_replace('/[\x00-\x1F\x7F]+/', '', $value);
         return \strlen($value) > 100 ? \substr($value, 0, 97) . '...' : $value;

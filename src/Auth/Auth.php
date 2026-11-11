@@ -54,15 +54,15 @@ final class Auth
         if ($base === null || $base === '')
             throw new PlexTvAPIException('Auth::$forward_url_base must be set to the absolute https URL of your app');
 
-        $parts = \preg_match('/[\x00-\x20\x7F]/', $base) === 0 ? \parse_url($base) : false;
-        $scheme = \strtolower($parts['scheme'] ?? '');
-        $host = \strtolower(\trim($parts['host'] ?? '', '[]'));
-        $local = \in_array($host, ['localhost', '127.0.0.1', '::1'], true);
-
-        if ($parts === false || $host === '' || isset($parts['user']) || isset($parts['pass'])
-            || isset($parts['query']) || isset($parts['fragment'])
-            || !($scheme === 'https' || ($scheme === 'http' && $local)))
-            throw new PlexTvAPIException('Auth::$forward_url_base must be an absolute https URL without credentials, query, or fragment');
+        try
+        {
+            Validate::url($base, 'Auth::$forward_url_base', ['https'], ['http'], allowQuery: false, allowFragment: false);
+        }
+        catch (\InvalidArgumentException $e)
+        {
+            // a configuration error rather than a bad argument, so it is reported like a missing client identifier
+            throw new PlexTvAPIException('Auth::$forward_url_base must be an absolute https URL without credentials, query, or fragment', 0, $e);
+        }
 
         $endpoint = \str_starts_with(self::$forward_url_endpoint, '/') ? self::$forward_url_endpoint : '/' . self::$forward_url_endpoint;
         return \rtrim($base, '/') . $endpoint;
@@ -100,7 +100,8 @@ final class Auth
         $id = Validate::positiveId($id, 'the PIN id');
         $code = Validate::identifier($code, 'the PIN code');
 
-        $json = PlexRequest::json('GET', '/api/v2/pins/{id}', null, ['code' => $code], null, [200], ['id' => $id]);
+        // Plex.tv only takes the code in the query string, so the request must not follow a redirect with it
+        $json = PlexRequest::json('GET', '/api/v2/pins/{id}', null, ['code' => $code], null, [200], ['id' => $id], redactQuery: true);
         return new Pin(Reply::object($json, 'PIN reply'));
     }
 
@@ -108,12 +109,17 @@ final class Auth
      * Builds the Plex.tv page to send a user to, to sign in with a PIN.
      *
      * @param Pin $pin The PIN from createPin().
-     * @param string $forwardUrl Where Plex.tv sends the user afterwards, such as getForwardUrl().
+     * @param string $forwardUrl Where Plex.tv sends the user afterwards, such as getForwardUrl(). It must be an
+     *     absolute https URL (http only for localhost) without credentials or fragment; never take it from the request,
+     *     which would make the sign-in page an open redirect.
      * @return string The fully qualified url to send the user to.
+     * @throws \InvalidArgumentException if the forward URL is not acceptable.
      * @throws PlexTvAPIException if Config::$client_id is not set.
      */
     public static function getInteractiveAuthUrl(#[\SensitiveParameter] Pin $pin, string $forwardUrl): string
     {
+        Validate::url($forwardUrl, 'the forward URL', ['https'], ['http'], allowFragment: false);
+
         $args = [
             'clientID' => Config::requireClientId(),
             'code' => $pin->getCode(),

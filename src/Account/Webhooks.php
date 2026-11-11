@@ -103,7 +103,7 @@ final class Webhooks
      * @throws ForbiddenException if the account does not have Plex Pass.
      * @throws PlexTvAPIException if a request fails.
      */
-    public static function add(#[\SensitiveParameter] string $token, string $url, bool $allowInsecure = false): void
+    public static function add(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $url, bool $allowInsecure = false): void
     {
         $url = self::validate($url, $allowInsecure);
         $urls = self::get($token);
@@ -123,7 +123,7 @@ final class Webhooks
      * @throws ForbiddenException if the account does not have Plex Pass.
      * @throws PlexTvAPIException if a request fails.
      */
-    public static function remove(#[\SensitiveParameter] string $token, string $url): void
+    public static function remove(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $url): void
     {
         if ($url === '')
             throw new \InvalidArgumentException('the webhook URL to remove must not be empty');
@@ -142,7 +142,7 @@ final class Webhooks
      * @return non-empty-string
      * @throws \InvalidArgumentException if the URL is not acceptable. The message does not repeat the URL.
      */
-    public static function validate(string $url, bool $allowInsecure = false): string
+    public static function validate(#[\SensitiveParameter] string $url, bool $allowInsecure = false): string
     {
         if ($url === '' || \strlen($url) > self::MAX_URL_LENGTH || \preg_match('/[\x00-\x20\x7F]/', $url) === 1)
             throw new \InvalidArgumentException(\sprintf('a webhook URL must be 1 to %d characters without spaces or control characters', self::MAX_URL_LENGTH));

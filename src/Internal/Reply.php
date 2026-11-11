@@ -51,8 +51,20 @@ final class Reply
      * @param \Closure(XMLReader): void $visit Called for every node, with the reader positioned on it.
      * @throws UnexpectedResponseException if the body is not well-formed XML or has a DOCTYPE.
      */
-    public static function readXml(#[\SensitiveParameter] string $body, string $charset, string $context, \Closure $visit): void
+    public static function readXml(#[\SensitiveParameter] string $body, string $charset, string $context, #[\SensitiveParameter] \Closure $visit): void
     {
+        // Only UTF-8 (and its subset US-ASCII) is accepted: Plex.tv sends UTF-8, and the byte-level checks below
+        // would miss markup in a wider encoding such as UTF-16, whose bytes include NULs.
+        if (!self::isUtf8Charset($charset))
+            throw new UnexpectedResponseException(\sprintf('%s: XML response must be UTF-8', $context));
+
+        if (\str_contains($body, "\0") || \str_starts_with($body, "\xFE\xFF") || \str_starts_with($body, "\xFF\xFE"))
+            throw new UnexpectedResponseException(\sprintf('%s: XML response must be UTF-8', $context));
+
+        if (\preg_match('/^(?:\xEF\xBB\xBF)?<\?xml[^>]*\bencoding\s*=\s*["\']([^"\']*)["\']/', $body, $match) === 1
+            && !self::isUtf8Charset($match[1]))
+            throw new UnexpectedResponseException(\sprintf('%s: XML response must be UTF-8', $context));
+
         // libxml reads ahead, so it can fail on an entity before the reader reports the DOCTYPE node; '<' cannot
         // appear unescaped in attribute values or text, so this only matches markup, comments, or CDATA
         if (\stripos($body, '<!DOCTYPE') !== false)
@@ -64,8 +76,16 @@ final class Reply
 
         try
         {
-            // an empty encoding is invalid; null lets libxml use the XML declaration or its default
-            if (!$xml->XML($body, $charset !== '' ? $charset : null, \LIBXML_NONET | \LIBXML_BIGLINES | \LIBXML_COMPACT))
+            try
+            {
+                $opened = $xml->XML($body, 'UTF-8', \LIBXML_NONET | \LIBXML_BIGLINES | \LIBXML_COMPACT);
+            }
+            catch (\ValueError)
+            {
+                $opened = false; // for example an empty body
+            }
+
+            if (!$opened)
                 throw new UnexpectedResponseException(\sprintf('%s: cannot parse XML response', $context));
 
             while ($xml->read())
@@ -76,9 +96,10 @@ final class Reply
                 $visit($xml);
             }
 
+            // libxml's message can quote the body, which may hold tokens, so only its position is reported
             $error = \libxml_get_last_error();
             if ($error !== false)
-                throw new UnexpectedResponseException(\sprintf('%s: malformed XML response: %s', $context, HttpRequest::printable(\trim($error->message))));
+                throw new UnexpectedResponseException(\sprintf('%s: malformed XML response at line %d, column %d', $context, $error->line, $error->column));
         }
         finally
         {
@@ -86,6 +107,14 @@ final class Reply
             \libxml_clear_errors();
             \libxml_use_internal_errors($use_errors);
         }
+    }
+
+    /**
+     * @param string $charset A charset from a Content-Type header or an XML declaration; empty when absent.
+     */
+    private static function isUtf8Charset(string $charset): bool
+    {
+        return \in_array(\strtolower(\trim($charset, " \t")), ['', 'utf-8', 'utf8', 'us-ascii'], true);
     }
 
     /**
@@ -116,7 +145,7 @@ final class Reply
      * @return array<mixed>
      * @throws UnexpectedResponseException if the value is not a JSON object.
      */
-    public static function object(mixed $value, string $what): array
+    public static function object(#[\SensitiveParameter] mixed $value, string $what): array
     {
         if (!\is_array($value) || ($value !== [] && \array_is_list($value)))
             throw new UnexpectedResponseException(\sprintf('%s is not a JSON object', $what));
@@ -130,7 +159,7 @@ final class Reply
      * @return list<mixed>
      * @throws UnexpectedResponseException if the value is not a JSON list.
      */
-    public static function list(mixed $value, string $what): array
+    public static function list(#[\SensitiveParameter] mixed $value, string $what): array
     {
         if (!\is_array($value) || !\array_is_list($value))
             throw new UnexpectedResponseException(\sprintf('%s is not a JSON list', $what));

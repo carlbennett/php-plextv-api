@@ -80,7 +80,7 @@ final class Secret implements \JsonSerializable, \Stringable
      * @param array<mixed> $data
      * @throws \LogicException always: secrets are not serialized.
      */
-    public function __unserialize(array $data): void
+    public function __unserialize(#[\SensitiveParameter] array $data): void
     {
         throw new \LogicException('a secret cannot be unserialized');
     }

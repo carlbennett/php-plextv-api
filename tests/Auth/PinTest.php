@@ -104,6 +104,24 @@ class PinTest extends ApiTestCase
         $this->assertFalse($pin->isAuthorized());
     }
 
+    public function testCheckPinDoesNotFollowRedirectsOrExposeTheCode(): void
+    {
+        $this->transport->queue(200, 'application/json', Fixture::read('auth/pin.json'));
+        Auth::checkPin(123456789, self::CODE);
+        $this->assertTrue($this->transport->lastRequest()['redact_query']);
+
+        $this->transport->queue(200, 'application/json', '{}');
+        $reply = \CarlBennett\PlexTvAPI\Internal\PlexRequest::send('GET', '/api/v2/pins/{id}', null, ['code' => self::CODE], pathParams: ['id' => 1], redactQuery: true);
+        $this->assertSame('https://plex.tv/api/v2/pins/1?[redacted]', $reply['url']);
+    }
+
+    public function testCreatePinFollowsTheNormalPolicy(): void
+    {
+        $this->transport->queue(201, 'application/json', Fixture::read('auth/pin.json'));
+        Auth::createPin();
+        $this->assertFalse($this->transport->lastRequest()['redact_query']);
+    }
+
     public function testCheckPinAfterSignIn(): void
     {
         $this->transport->queue(200, 'application/json', Fixture::read('auth/pin-authorized.json'));
@@ -111,6 +129,20 @@ class PinTest extends ApiTestCase
 
         $this->assertTrue($pin->isAuthorized());
         $this->assertSame(self::TOKEN, $pin->getAuthToken()?->reveal());
+    }
+
+    public function testCodeIsLeftOutOfJsonAndDumps(): void
+    {
+        $pin = new Pin(\json_decode(Fixture::read('auth/pin.json'), true, 8, \JSON_THROW_ON_ERROR));
+        $this->assertSame(self::CODE, $pin->getCode());
+        $this->assertArrayNotHasKey('code', $pin->jsonSerialize());
+
+        \ob_start();
+        \var_dump($pin);
+        $dump = (string) \ob_get_clean();
+        $this->assertStringNotContainsString(self::CODE, (string) \json_encode($pin));
+        $this->assertStringNotContainsString(self::CODE, \print_r($pin, true));
+        $this->assertStringNotContainsString(self::CODE, $dump);
     }
 
     public function testAuthTokenNeverLeaks(): void

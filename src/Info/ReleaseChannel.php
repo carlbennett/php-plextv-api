@@ -22,7 +22,7 @@ final readonly class ReleaseChannel implements \JsonSerializable
      * @param array<mixed> $data The channel object, holding id and public.
      * @throws UnexpectedResponseException if id is missing, or a field has the wrong type.
      */
-    public function __construct(string $name, array $data)
+    public function __construct(string $name, #[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'ReleaseChannel');
         $this->id = $attributes->int('id');

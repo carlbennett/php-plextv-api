@@ -20,7 +20,7 @@ final readonly class Feature implements \JsonSerializable
      * @param array<mixed> $data A feature object from /api/v2/features.
      * @throws UnexpectedResponseException if id is missing, or a field has the wrong type.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'Feature');
         $this->id = $attributes->nonEmptyString('id');

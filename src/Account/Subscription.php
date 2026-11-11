@@ -22,7 +22,7 @@ final readonly class Subscription implements \JsonSerializable
      * @param array<mixed> $data The "subscription" object of a Plex.tv account.
      * @throws UnexpectedResponseException if a field has the wrong type.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'Subscription');
         $this->active = $attributes->bool('active');

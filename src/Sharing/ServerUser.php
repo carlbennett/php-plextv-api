@@ -24,7 +24,7 @@ final readonly class ServerUser implements \JsonSerializable
      * @param array<mixed> $data A user object from /api/v2/server/users. Unknown fields, including tokens, are ignored.
      * @throws UnexpectedResponseException if id is missing, or a field has the wrong type.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'ServerUser');
         $this->email = $attributes->nullableString('email');

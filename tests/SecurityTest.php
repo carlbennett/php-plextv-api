@@ -52,6 +52,26 @@ class SecurityTest extends TestCase
         return $classes;
     }
 
+    /**
+     * Prints the arguments of the library's own frames in an exception's trace (and its previous exceptions'), the
+     * way error trackers record them. Test-framework frames are left out, as they hold the whole test case.
+     */
+    public static function libraryTrace(\Throwable $e): string
+    {
+        $frames = [];
+        for ($current = $e; $current !== null; $current = $current->getPrevious())
+        {
+            foreach ($current->getTrace() as $frame)
+            {
+                $class = $frame['class'] ?? '';
+                if (\str_starts_with($class, 'CarlBennett\\PlexTvAPI\\') && !\str_starts_with($class, 'CarlBennett\\PlexTvAPI\\Tests\\'))
+                    $frames[] = [$class . '::' . $frame['function'], $frame['args'] ?? []];
+            }
+        }
+
+        return \print_r($frames, true);
+    }
+
     public function testEverySourceFileIsAClass(): void
     {
         $this->assertCount(\count(self::sources()), self::classes());
@@ -98,7 +118,8 @@ class SecurityTest extends TestCase
 
                 foreach ($method->getParameters() as $parameter)
                 {
-                    if (\preg_match('/token|pin|password|secret/i', $parameter->getName()) !== 1) continue;
+                    // secrets, and the raw payloads, URLs, and values that can carry them
+                    if (\preg_match('/token|pin|password|secret|^(data|query|reply|body|form|value|url|visit)$/i', $parameter->getName()) !== 1) continue;
 
                     ++$checked;
                     $this->assertNotEmpty(

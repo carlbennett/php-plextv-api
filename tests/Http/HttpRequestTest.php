@@ -220,6 +220,35 @@ class HttpRequestTest extends TestCase
         }
     }
 
+    public function testRedirectWithSecretQueryIsNotFollowed(): void
+    {
+        $log = \tempnam(\sys_get_temp_dir(), 'plextv-log');
+        $this->assertIsString($log);
+        $other = new LocalServer($log);
+
+        try
+        {
+            $port = (int) \parse_url($other->base_url, \PHP_URL_PORT);
+            $reply = HttpRequest::execute(HttpRequest::METHOD_GET, self::$server->url('/redirect-to?port=' . $port . '&code=pin-code-XYZ'), '', null, [], true);
+
+            $this->assertSame(302, $reply['reply_http_code']);
+            $this->assertSame('', (string) \file_get_contents($log), 'the redirect target must not be contacted');
+            $this->assertSame(self::$server->url('/redirect-to?' . HttpRequest::REDACTED), $reply['url']);
+            $this->assertStringNotContainsString('pin-code', \print_r(['reply' => ''] + $reply, true));
+        }
+        finally
+        {
+            $other->stop();
+            \unlink($log);
+        }
+    }
+
+    public function testRedactQuery(): void
+    {
+        $this->assertSame('https://plex.tv/api/v2/pins/1?[redacted]', HttpRequest::redactQuery('https://plex.tv/api/v2/pins/1?code=abc'));
+        $this->assertSame('https://plex.tv/x', HttpRequest::redactQuery('https://plex.tv/x'));
+    }
+
     public function testSentHeadersRedactCredentials(): void
     {
         $reply = HttpRequest::execute(HttpRequest::METHOD_GET, self::$server->url('/echo'), '', null, [

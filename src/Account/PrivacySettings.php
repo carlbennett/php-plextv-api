@@ -22,7 +22,7 @@ final readonly class PrivacySettings implements \JsonSerializable
      * @param array<mixed> $data The privacy object from Plex.tv. Other fields, such as metrics, are ignored.
      * @throws UnexpectedResponseException if a field has the wrong type.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'PrivacySettings');
         $this->optOutLibraryStats = $attributes->bool('optOutLibraryStats');

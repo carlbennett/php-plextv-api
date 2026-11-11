@@ -34,7 +34,7 @@ final readonly class HomeUser implements \JsonSerializable
      *     ignored.
      * @throws UnexpectedResponseException if id, uuid, or title is missing, or a field has the wrong type.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'HomeUser');
         $this->admin = $attributes->bool('admin');

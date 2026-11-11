@@ -170,4 +170,28 @@ class ClaimTokenTest extends ApiTestCase
         $this->expectException(UnexpectedResponseException::class);
         ClaimToken::get(self::TOKEN);
     }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function excessiveExpiryProvider(): array
+    {
+        return [
+            'expiresIn' => ['"expiresIn":999999999', '2026-11-11T13:00:00+00:00'],
+            'expiresAt' => ['"expiresAt":"2099-01-01T00:00:00Z"', '2026-11-11T13:00:00+00:00'],
+            'expiresAt within an hour' => ['"expiresAt":"2026-11-11T12:59:00Z"', '2026-11-11T12:59:00+00:00'],
+            'expiresAt in the past' => ['"expiresAt":"2026-11-11T11:00:00Z"', '2026-11-11T11:00:00+00:00'],
+        ];
+    }
+
+    #[DataProvider('excessiveExpiryProvider')]
+    public function testExpiryFromTheReplyIsCappedAtAnHour(string $field, string $expected): void
+    {
+        $this->transport->queue(200, 'application/json', '{"token":"' . self::CLAIM . '",' . $field . '}');
+        $now = self::at('2026-11-11T12:00:00Z');
+        $claim = ClaimToken::get(self::TOKEN, $now);
+
+        $this->assertSame($expected, $claim->getExpiresAt()->format(\DATE_ATOM));
+        $this->assertTrue($claim->isExpired($now->modify('+3600 seconds')));
+    }
 }

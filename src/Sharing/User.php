@@ -40,7 +40,7 @@ final readonly class User implements \JsonSerializable
      * @param array<string, mixed> $data The serialized data containing the Plex user object properties.
      * @throws PlexTvAPIException if $data is empty, or a required attribute is missing or invalid.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         if (empty($data))
             throw new PlexTvAPIException('empty array cannot be deserialized into object');

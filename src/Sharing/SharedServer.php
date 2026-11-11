@@ -22,6 +22,12 @@ final readonly class SharedServer implements \JsonSerializable
     private const string PATH = '/api/servers/{machineId}/shared_servers';
     private const string ITEM_PATH = '/api/servers/{machineId}/shared_servers/{id}';
 
+    /**
+     * Pass as the library section ids to share every library of the server, including ones added later. An empty
+     * list is rejected, so a filter that unexpectedly matches nothing cannot share everything by accident.
+     */
+    public const string ALL_LIBRARIES = 'all';
+
     private ?\DateTimeImmutable $acceptedAt;
     private bool $allLibraries;
     private ?string $email;
@@ -40,7 +46,7 @@ final readonly class SharedServer implements \JsonSerializable
      * @param list<SharedSection> $sections The Section elements inside it.
      * @throws UnexpectedResponseException if id is missing, or an attribute has the wrong type.
      */
-    public function __construct(array $data, array $sections = [])
+    public function __construct(#[\SensitiveParameter] array $data, array $sections = [])
     {
         $attributes = new Attributes($data, 'SharedServer');
         $this->acceptedAt = $attributes->nullableDateTime('acceptedAt');
@@ -83,13 +89,14 @@ final readonly class SharedServer implements \JsonSerializable
      * @param string $token The server owner's access token.
      * @param string $machineId The server's machine identifier, from Resource::getClientIdentifier().
      * @param string $emailOrUsername Who to invite.
-     * @param list<int> $librarySectionIds Ids from LibrarySection::getSections(); an empty list shares every library.
+     * @param non-empty-list<int>|self::ALL_LIBRARIES $librarySectionIds Ids from LibrarySection::getSections(), or
+     *     SharedServer::ALL_LIBRARIES to share every library.
      * @param ?SharingSettings $settings What the user may do; null for the defaults (nothing extra allowed).
      * @return self The new share, as Plex.tv returns it.
      * @throws \InvalidArgumentException if an argument is malformed, before anything is sent.
      * @throws PlexTvAPIException if the request fails or the reply cannot be parsed.
      */
-    public static function invite(#[\SensitiveParameter] string $token, string $machineId, string $emailOrUsername, array $librarySectionIds, ?SharingSettings $settings = null): self
+    public static function invite(#[\SensitiveParameter] string $token, string $machineId, string $emailOrUsername, array|string $librarySectionIds, ?SharingSettings $settings = null): self
     {
         $machineId = Validate::identifier($machineId, 'the machine identifier');
         $invitee = \trim($emailOrUsername);
@@ -122,13 +129,14 @@ final readonly class SharedServer implements \JsonSerializable
      * @param string $token The server owner's access token.
      * @param string $machineId The server's machine identifier.
      * @param int $sharedServerId The share's id, from getId().
-     * @param list<int> $librarySectionIds Ids from LibrarySection::getSections(); an empty list shares every library.
+     * @param non-empty-list<int>|self::ALL_LIBRARIES $librarySectionIds Ids from LibrarySection::getSections(), or
+     *     SharedServer::ALL_LIBRARIES to share every library.
      * @param ?SharingSettings $settings New settings, or null to leave them unchanged.
      * @throws \InvalidArgumentException if an argument is malformed, before anything is sent.
      * @throws NotFoundException if the share does not exist.
      * @throws PlexTvAPIException if the request fails.
      */
-    public static function update(#[\SensitiveParameter] string $token, string $machineId, int $sharedServerId, array $librarySectionIds, ?SharingSettings $settings = null): void
+    public static function update(#[\SensitiveParameter] string $token, string $machineId, int $sharedServerId, array|string $librarySectionIds, ?SharingSettings $settings = null): void
     {
         $machineId = Validate::identifier($machineId, 'the machine identifier');
         $sharedServerId = Validate::positiveId($sharedServerId, 'the shared server id');
@@ -164,14 +172,15 @@ final readonly class SharedServer implements \JsonSerializable
     }
 
     /**
-     * @param array<mixed> $ids
-     * @return list<int>
-     * @throws \InvalidArgumentException unless it is a list of positive ints.
+     * @param array<mixed>|string $ids Typed loosely, so that callers without static analysis are checked too.
+     * @return list<int> The ids to send; an empty list is how Plex.tv spells "every library".
+     * @throws \InvalidArgumentException unless it is SharedServer::ALL_LIBRARIES or a non-empty list of positive ints.
      */
-    private static function sectionIds(array $ids): array
+    private static function sectionIds(array|string $ids): array
     {
-        if (!\array_is_list($ids))
-            throw new \InvalidArgumentException('the library section ids must be a list');
+        if ($ids === self::ALL_LIBRARIES) return [];
+        if (!\is_array($ids) || $ids === [] || !\array_is_list($ids))
+            throw new \InvalidArgumentException('the library section ids must be a non-empty list, or SharedServer::ALL_LIBRARIES');
 
         $checked = [];
         foreach ($ids as $id)

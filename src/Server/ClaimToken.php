@@ -14,12 +14,16 @@ use \CarlBennett\PlexTvAPI\Internal\Reply;
  * setting of the official Docker image.
  *
  * Claim tokens last about four minutes. When Plex.tv does not say when the token expires, it is taken to expire
- * DEFAULT_LIFETIME seconds after it was fetched. Do not cache or reuse a token after isExpired() returns true.
+ * DEFAULT_LIFETIME seconds after it was fetched, and an expiry Plex.tv gives is never trusted beyond MAX_LIFETIME
+ * seconds after the fetch. Do not cache or reuse a token after isExpired() returns true.
  */
 final readonly class ClaimToken implements \JsonSerializable
 {
     /** Seconds a claim token is assumed to last when Plex.tv does not say. */
     public const int DEFAULT_LIFETIME = 240;
+
+    /** The longest lifetime accepted from Plex.tv, in seconds; a later expiry is cut to this. */
+    public const int MAX_LIFETIME = 3600;
 
     private \DateTimeImmutable $expiresAt;
     private Secret $token;
@@ -61,7 +65,11 @@ final readonly class ClaimToken implements \JsonSerializable
         $expiresAt = $attributes->nullableDateTime('expiresAt');
         $expiresIn = $attributes->nullableInt('expiresIn');
         if ($expiresAt === null)
-            $expiresAt = $now->modify(\sprintf('+%d seconds', $expiresIn !== null && $expiresIn > 0 ? $expiresIn : self::DEFAULT_LIFETIME));
+            $expiresAt = $now->modify(\sprintf('+%d seconds', $expiresIn !== null && $expiresIn > 0 ? \min($expiresIn, self::MAX_LIFETIME) : self::DEFAULT_LIFETIME));
+
+        // a far-future expiry would keep a token that Plex.tv has long since dropped; a past one is already expired
+        $latest = $now->modify(\sprintf('+%d seconds', self::MAX_LIFETIME));
+        if ($expiresAt > $latest) $expiresAt = $latest;
 
         return new self(new Secret($claim), $expiresAt);
     }

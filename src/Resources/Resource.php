@@ -46,7 +46,7 @@ final readonly class Resource implements \JsonSerializable
      *     whose URI is unsafe or malformed are left out.
      * @throws UnexpectedResponseException if name or clientIdentifier is missing, or a field has the wrong type.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'Resource');
         $token = $attributes->nullableString('accessToken');
@@ -128,28 +128,39 @@ final readonly class Resource implements \JsonSerializable
      * @param bool $allowInsecure Whether a plain http connection may be returned. Leave false unless you accept
      *     sending the server's token unencrypted.
      * @param bool $allowRelay Whether a connection through a Plex relay may be returned.
+     * @param ?bool $allowPrivateAddresses Whether a connection to a loopback, private, link-local, or other reserved
+     *     address may be returned; null means only for a resource the account owns. See getConnectionsByPreference().
      * @return ?Connection The most preferred connection, or null if none qualifies.
      */
-    public function getBestConnection(bool $allowInsecure = false, bool $allowRelay = true): ?Connection
+    public function getBestConnection(bool $allowInsecure = false, bool $allowRelay = true, ?bool $allowPrivateAddresses = null): ?Connection
     {
-        return $this->getConnectionsByPreference($allowInsecure, $allowRelay)[0] ?? null;
+        return $this->getConnectionsByPreference($allowInsecure, $allowRelay, $allowPrivateAddresses)[0] ?? null;
     }
 
     /**
      * Orders the connections from most to least preferred, without making any network request.
      *
      * Plain http connections are left out unless $allowInsecure is true and the resource does not require https.
-     * Relay connections are left out unless $allowRelay is true and the resource allows relaying. The rest are
+     * Relay connections are left out unless $allowRelay is true and the resource allows relaying. Connections to a
+     * loopback, private (RFC 1918 or IPv6 ULA), link-local (including cloud metadata addresses), or other reserved
+     * address are left out unless $allowPrivateAddresses is true. By default they are allowed only for a resource the
+     * account owns, where reaching a server on the local network is normal; for a resource shared by someone else,
+     * its owner chooses the connection URIs and could otherwise point the app at hosts on its internal network.
+     * Literal IP addresses, "localhost", and plex.direct names (which encode an IP address) are recognised; other
+     * host names are not resolved and may still lead to private addresses. The rest are
      * ordered by: direct before relay; local before remote when the caller shares the server's public address
      * (publicAddressMatches()), otherwise remote before local; https before http; IPv4 before IPv6; and finally the
      * order Plex.tv listed them in.
      *
      * @param bool $allowInsecure Whether plain http connections may be included.
      * @param bool $allowRelay Whether connections through a Plex relay may be included.
+     * @param ?bool $allowPrivateAddresses Whether connections to private or reserved addresses may be included; null
+     *     means only for a resource the account owns.
      * @return list<Connection>
      */
-    public function getConnectionsByPreference(bool $allowInsecure = false, bool $allowRelay = true): array
+    public function getConnectionsByPreference(bool $allowInsecure = false, bool $allowRelay = true, ?bool $allowPrivateAddresses = null): array
     {
+        $allowPrivate = $allowPrivateAddresses ?? $this->owned;
         $allowHttp = $allowInsecure && !$this->httpsRequired;
         $allowRelay = $allowRelay && $this->relayAllowed;
 
@@ -158,6 +169,7 @@ final readonly class Resource implements \JsonSerializable
         {
             if (!$connection->isSecure() && !$allowHttp) continue;
             if ($connection->isRelay() && !$allowRelay) continue;
+            if (!$allowPrivate && $connection->isPrivateAddress()) continue;
 
             $ranked[] = [[
                 $connection->isRelay() ? 1 : 0,

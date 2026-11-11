@@ -10,7 +10,8 @@ use \CarlBennett\PlexTvAPI\Internal\Attributes;
  * A sign-in PIN from Auth::createPin(). Send the user to Auth::getInteractiveAuthUrl(), then poll check() until
  * isAuthorized(), and stop once isExpired().
  *
- * After the user signs in, the PIN carries their access token, held in a Secret and left out of JSON and dumps.
+ * After the user signs in, the PIN carries their access token, held in a Secret and left out of JSON and dumps. The
+ * code is left out of JSON and dumps too: until the PIN expires, it is enough to collect that token.
  */
 final readonly class Pin implements \JsonSerializable
 {
@@ -32,7 +33,7 @@ final readonly class Pin implements \JsonSerializable
      * @param array<mixed> $data A PIN object from /api/v2/pins. Unknown fields are ignored.
      * @throws UnexpectedResponseException if id or code is missing, or a field has the wrong type.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'Pin');
         $token = $attributes->nullableString('authToken');
@@ -82,7 +83,7 @@ final readonly class Pin implements \JsonSerializable
     }
 
     /**
-     * @return string The code the user signs in with.
+     * @return string The code the user signs in with. Keep it out of logs until the PIN has expired.
      */
     public function getCode(): string
     {
@@ -133,7 +134,8 @@ final readonly class Pin implements \JsonSerializable
     }
 
     /**
-     * @return ?string The URL of a QR code image for signing in. The library never fetches it.
+     * @return ?string The URL of a QR code image for signing in. It contains the code, so treat it like getCode(). The
+     *     library never fetches it.
      */
     public function getQr(): ?string
     {
@@ -169,15 +171,17 @@ final readonly class Pin implements \JsonSerializable
     }
 
     /**
-     * @return array<string, mixed> The fields of jsonSerialize(), with the token shown as redacted.
+     * @return array<string, mixed> The fields of jsonSerialize(), with the code and token shown as redacted.
      */
     public function __debugInfo(): array
     {
-        return ['authToken' => $this->authToken === null ? null : Secret::REDACTED] + $this->jsonSerialize();
+        return ['code' => Secret::REDACTED, 'qr' => $this->qr === null ? null : Secret::REDACTED, 'authToken' => $this->authToken === null ? null : Secret::REDACTED] + $this->jsonSerialize();
     }
 
     /**
-     * The result never includes the access token; "authorized" says whether there is one.
+     * The result never includes the code, which with the id and client identifier lets anyone collect the user's token
+     * until the PIN expires, nor the QR URL, which contains the code, nor the access token; "authorized" says whether
+     * there is one.
      *
      * @return array<string, mixed>
      */
@@ -185,12 +189,10 @@ final readonly class Pin implements \JsonSerializable
     {
         return [
             'id' => $this->id,
-            'code' => $this->code,
             'clientIdentifier' => $this->clientIdentifier,
             'product' => $this->product,
             'trusted' => $this->trusted,
             'newRegistration' => $this->newRegistration,
-            'qr' => $this->qr,
             'location' => $this->location,
             'createdAt' => $this->createdAt?->format(\DATE_ATOM),
             'expiresAt' => $this->getExpiresAt()?->format(\DATE_ATOM),

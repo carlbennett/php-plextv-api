@@ -74,6 +74,46 @@ class AuthTest extends TestCase
     }
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function badInteractiveForwardUrlProvider(): array
+    {
+        return [
+            'plain http' => ['http://evil.example/'],
+            'javascript' => ['javascript:alert(1)'],
+            'scheme-relative' => ['//evil.example/'],
+            'credentials' => ['https://user@evil.example/'],
+            'fragment' => ['https://example.com/#x'],
+            'no host' => ['https:///x'],
+            'newline' => ["https://example.com/\n"],
+            'empty' => [''],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('badInteractiveForwardUrlProvider')]
+    public function testGetInteractiveAuthUrlRejectsUnsafeForwardUrl(string $forward): void
+    {
+        Config::$client_id = 'client id';
+        try
+        {
+            Auth::getInteractiveAuthUrl(new Pin(['id' => 1, 'code' => 'ABCD']), $forward);
+            $this->fail('expected an exception');
+        }
+        catch (\InvalidArgumentException $e)
+        {
+            $this->assertStringStartsWith('the forward URL must', $e->getMessage());
+            if ($forward !== '') $this->assertStringNotContainsString($forward, $e->getMessage());
+        }
+    }
+
+    public function testGetInteractiveAuthUrlAllowsLocalhostOverHttp(): void
+    {
+        Config::$client_id = 'client id';
+        $url = Auth::getInteractiveAuthUrl(new Pin(['id' => 1, 'code' => 'ABCD']), 'http://localhost:8080/plex/auth?x=1');
+        $this->assertStringContainsString('forwardUrl=http%3A%2F%2Flocalhost%3A8080%2Fplex%2Fauth%3Fx%3D1', $url);
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function forwardUrlProvider(): array

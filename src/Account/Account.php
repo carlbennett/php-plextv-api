@@ -43,7 +43,7 @@ final readonly class Account implements \JsonSerializable
      * @param array<mixed> $data A decoded Plex.tv account object. Unknown fields are ignored.
      * @throws UnexpectedResponseException if id, uuid, username, or title is missing, or a field has the wrong type.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'Account');
         $this->country = $attributes->nullableString('country');

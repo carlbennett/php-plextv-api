@@ -18,7 +18,7 @@ final class Attributes
      * @param array<mixed> $data The element's attributes, as returned by XMLReader::getAttribute(), or a decoded JSON object.
      * @param string $element The element name, for error messages.
      */
-    public function __construct(private array $data, private string $element) {}
+    public function __construct(#[\SensitiveParameter] private array $data, private string $element) {}
 
     /**
      * Gets a flag. A missing, null, or empty value means false; otherwise only true, false, 0, 1, "0", and "1" are accepted.

@@ -29,7 +29,7 @@ final readonly class GeoIp implements \JsonSerializable
      * @param array<mixed> $data The geoip object from Plex.tv, with snake_case or camelCase field names.
      * @throws UnexpectedResponseException if code is missing, or a field has the wrong type.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'GeoIp');
         $text = fn (string $snake, string $camel): ?string => $attributes->nullableString($snake) ?? $attributes->nullableString($camel);

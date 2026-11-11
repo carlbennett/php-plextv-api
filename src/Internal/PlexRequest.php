@@ -43,6 +43,7 @@ final class PlexRequest
      * @param array<string, string|int> $pathParams Values for the {placeholders} in $path; each is percent-encoded.
      * @param string $accept The Accept header.
      * @param bool $requireClientId Whether Config::$client_id must be set; always true when a token is sent.
+     * @param bool $redactQuery Whether the query holds a secret: redirects are not followed and Reply['url'] is redacted.
      * @return HttpReply
      * @throws \InvalidArgumentException if the token or a path parameter is empty or unsafe, before anything is sent.
      * @throws PlexTvAPIException if Config is incomplete or invalid, before anything is sent.
@@ -53,18 +54,19 @@ final class PlexRequest
         string $method,
         string $path,
         #[\SensitiveParameter] ?string $token = null,
-        array $query = [],
+        #[\SensitiveParameter] array $query = [],
         #[\SensitiveParameter] ?array $form = null,
         string $formMimeType = '',
         array $okCodes = [200, 201, 204],
         array $pathParams = [],
         string $accept = 'application/json',
-        bool $requireClientId = true
+        bool $requireClientId = true,
+        bool $redactQuery = false
     ): array
     {
         $url = self::url($path, $pathParams, $query);
         $headers = self::headers($token, $requireClientId, $accept);
-        $reply = HttpRequest::execute($method, $url, $formMimeType, $form, $headers);
+        $reply = HttpRequest::execute($method, $url, $formMimeType, $form, $headers, $redactQuery);
 
         HttpRequest::expectStatus($reply, $okCodes, self::context($method, $path));
         return $reply;
@@ -88,14 +90,15 @@ final class PlexRequest
         string $method,
         string $path,
         #[\SensitiveParameter] ?string $token = null,
-        array $query = [],
+        #[\SensitiveParameter] array $query = [],
         #[\SensitiveParameter] ?array $form = null,
         array $okCodes = [200, 201],
         array $pathParams = [],
-        bool $requireClientId = true
+        bool $requireClientId = true,
+        bool $redactQuery = false
     ): array
     {
-        $reply = self::send($method, $path, $token, $query, $form, '', $okCodes, $pathParams, 'application/json', $requireClientId);
+        $reply = self::send($method, $path, $token, $query, $form, '', $okCodes, $pathParams, 'application/json', $requireClientId, $redactQuery);
         $context = self::context($method, $path);
 
         HttpRequest::expectReply($reply, 'application/json', $okCodes, $context);
@@ -118,8 +121,8 @@ final class PlexRequest
         string $method,
         string $path,
         #[\SensitiveParameter] ?string $token,
-        array $query,
-        \Closure $visit,
+        #[\SensitiveParameter] array $query,
+        #[\SensitiveParameter] \Closure $visit,
         array $pathParams = []
     ): void
     {
@@ -173,7 +176,7 @@ final class PlexRequest
      * @throws \InvalidArgumentException if the path or a path parameter is unsafe.
      * @throws PlexTvAPIException if Config::$base_url is not allowed.
      */
-    public static function url(string $path, array $pathParams = [], array $query = []): string
+    public static function url(string $path, array $pathParams = [], #[\SensitiveParameter] array $query = []): string
     {
         if (!\str_starts_with($path, '/') || \str_starts_with($path, '//') || \preg_match('/[?#\\\\\s]|\/\.\.?(\/|$)/', $path) === 1)
             throw new \InvalidArgumentException('the path must be an absolute path without a query, fragment, or dot segments');

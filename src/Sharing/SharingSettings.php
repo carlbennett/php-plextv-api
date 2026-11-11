@@ -30,7 +30,7 @@ final readonly class SharingSettings implements \JsonSerializable
      * @param array<mixed> $data
      * @throws UnexpectedResponseException if an attribute has the wrong type.
      */
-    public static function fromAttributes(array $data): self
+    public static function fromAttributes(#[\SensitiveParameter] array $data): self
     {
         $attributes = new Attributes($data, 'SharedServer');
         return new self(

@@ -79,7 +79,8 @@ The PIN id is an `int`, and an unknown or expired PIN throws `NotFoundException`
   `CURLE_FILESIZE_EXCEEDED`.
 - `X-Plex-Token` and other credential headers appear as `[redacted]` in `Reply['sent_headers']`.
 - A replacement `HttpRequest::$handler` must also return `error_code` (the curl error code, 0 on success) and
-  `retry_after` (seconds, or null) in its reply.
+  `retry_after` (seconds, or null) in its reply, and receives a sixth argument, `$redact_query`. It bypasses every
+  transport protection (protocols, TLS, redirects, size limit), so only tests should set it.
 - A urlencoded form field holding a list is sent as repeated `name[]=value` fields instead of `name[0]=value`.
 - Tokens that the API returns (a PIN's token, a switched Plex Home user's token, a server's access token, a claim
   token) are `Auth\Secret` objects; call `reveal()` where the token is actually sent.

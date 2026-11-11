@@ -24,7 +24,7 @@ final readonly class UserServer implements \JsonSerializable
      * @param array<mixed> $data The attributes of a Server element from the Plex.tv users API.
      * @throws UnexpectedResponseException if a required attribute is missing or invalid.
      */
-    public function __construct(array $data)
+    public function __construct(#[\SensitiveParameter] array $data)
     {
         $attributes = new Attributes($data, 'Server');
         $this->allLibraries = $attributes->bool('allLibraries');
